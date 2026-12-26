@@ -107,7 +107,7 @@ test("BASE-06: /api 挂载的 JSON 路由能收到解析后的请求体", async 
       const payload = { title: "中文标题", nested: { tags: ["一", "二"] } };
       const response = await fetch(`${baseUrl}/api/echo`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", Origin: baseUrl },
         body: JSON.stringify(payload),
       });
       assert.equal(response.status, 201);
@@ -121,7 +121,7 @@ test("BASE-06: 非法 JSON 返回 400 统一错误且不回显解析器原文", 
   await withApp(async ({ baseUrl }) => {
     const response = await fetch(`${baseUrl}/api/anything`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Origin: baseUrl },
       body: "{\"title\": ",
     });
     assert.equal(response.status, 400);
@@ -145,7 +145,7 @@ test("BASE-06: 超过 1 MiB 的 JSON 请求体返回 413 且不进入业务处�
     async ({ baseUrl }) => {
       const response = await fetch(`${baseUrl}/api/echo`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", Origin: baseUrl },
         body: JSON.stringify({ data: "x".repeat(JSON_BODY_LIMIT_BYTES) }),
       });
       assert.equal(response.status, 413);
@@ -232,6 +232,7 @@ test("BASE-06: 请求日志不含查询串、Cookie、Authorization 或请求体
         Authorization: "Bearer AUTH_SECRET",
         "X-Api-Key": "HEADER_SECRET",
         "Content-Type": "application/json",
+        Origin: baseUrl,
       },
       body: JSON.stringify({ password: "BODY_SECRET" }),
     });

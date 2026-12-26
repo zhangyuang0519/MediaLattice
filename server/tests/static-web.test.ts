@@ -158,7 +158,7 @@ test("BASE-07: 非页面请求、缺失静态资源与非 GET 请求不回退 SP
 
     const post = await fetch(`${baseUrl}/library/section/item`, {
       method: "POST",
-      headers: { accept: "text/html" },
+      headers: { accept: "text/html", Origin: baseUrl },
     });
     await assertJsonNotFound(post);
   });
@@ -174,7 +174,7 @@ test("BASE-07: /api 下未知路由即使接受 HTML 也始终返回 JSON 404", 
 
     const post = await fetch(`${baseUrl}/api/not-there`, {
       method: "POST",
-      headers: { accept: "text/html", "content-type": "application/json" },
+      headers: { accept: "text/html", "content-type": "application/json", Origin: baseUrl },
       body: "{}",
     });
     await assertJsonNotFound(post);

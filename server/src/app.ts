@@ -2,6 +2,7 @@ import express, { type Express, type Router } from "express";
 import cookieParser from "cookie-parser";
 import { errorHandler, notFoundHandler, defaultErrorLogger, type ErrorLogFn } from "./middleware/errors.js";
 import { requestLogger, defaultRequestLogger, type RequestLogFn } from "./middleware/request-logger.js";
+import { requireSameOrigin } from "./middleware/same-origin.js";
 import { securityHeaders } from "./middleware/security-headers.js";
 import { mountWebApp } from "./static-web.js";
 
@@ -30,6 +31,8 @@ export function createApp(options: CreateAppOptions = {}): Express {
 
   app.use(securityHeaders);
   app.use(requestLogger(options.requestLog ?? defaultRequestLogger));
+  // 在解析 Cookie 与 JSON 之前拒绝缺失/跨站的写请求；GET/HEAD 不受影响。
+  app.use(requireSameOrigin);
   // 仅解析 Cookie 请求头；不启用签名 Cookie，会话有效性与权限仍由服务端校验。
   app.use(cookieParser());
 

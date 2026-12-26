@@ -16,6 +16,8 @@ export default defineConfig(({ mode }) => {
       host: "127.0.0.1",
       port: 5173,
       strictPort: true,
+      // 开发服务器也不附加 CORS 允许头：页面与 API 始终同源，写请求由后端校验 Origin。
+      cors: false,
       proxy: {
         "/api": {
           target: `http://127.0.0.1:${apiPort}`,

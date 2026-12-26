@@ -6,7 +6,7 @@
 >
 > 约定：路由名、组件名、依赖库和常量取值是便于落地的建议；需求已经写死的规则（MySQL、分块协议、默认值、支持格式等）不能改。需求没有指定的细节（会话有效期、限流阈值、密码最短长度、标签长度上限等）在实现时定下来，并集中成常量或配置。
 >
-> 当前进度（2026-12-26）：用户已授权开始实现。工程底座中 `BASE-01`、`BASE-03`～`BASE-10` 与 `BASE-GATE` 已完成验证；B 阶段 `DB-01`～`DB-15` 与 `DB-GATE` 已完成并验证（`server/tests/db.test.ts` 18 项 + 配置 10 项 + 应用骨架 9 项 + 静态托管 5 项 + 启动前检查 8 项 + 优雅退出 7 项 + 密码模块 6 项 + 会话服务与 Cookie 10 项，共 73 项通过；`npm run typecheck`、`npm run build` 通过）。`BASE-02` 还需在 `test:e2e` 与 `reset:root-password` 对应模块接入后逐项验证；C 阶段进行中，AUTH-01 密码哈希与策略、AUTH-02 会话服务与 Cookie（含过期清理）已验证，下一步 AUTH-03 认证中间件与角色守卫，并同步接入 CSRF/Origin。实时状态以本文件勾选与 [交接文档.md](./交接文档.md) 为准。
+> 当前进度（2026-12-26）：用户已授权开始实现。工程底座中 `BASE-01`、`BASE-03`～`BASE-10` 与 `BASE-GATE` 已完成验证；B 阶段 `DB-01`～`DB-15` 与 `DB-GATE` 已完成并验证（`server/tests/db.test.ts` 18 项 + 配置 10 项 + 应用骨架 9 项 + 静态托管 5 项 + 启动前检查 8 项 + 优雅退出 7 项 + 密码模块 6 项 + 会话服务与 Cookie 10 项 + SEC-01 同源校验 7 项，共 80 项通过；`npm run typecheck`、`npm run build` 通过）。`BASE-02` 还需在 `test:e2e` 与 `reset:root-password` 对应模块接入后逐项验证；C 阶段进行中，AUTH-01 密码哈希与策略、AUTH-02 会话服务与 Cookie（含过期清理）已验证，并已提前落地 `SEC-01` 全局 Origin/同源校验（覆盖后续全部业务写接口），下一步 AUTH-03 认证中间件与角色守卫。实时状态以本文件勾选与 [交接文档.md](./交接文档.md) 为准。
 
 ## 0. 实施顺序与完成定义
 
@@ -228,7 +228,7 @@
 
 目标：安全不能靠前端隐藏。认证和每个功能实现时同步做，最后集中审计一次。
 
-- [ ] **SEC-01 实现写请求同源/Origin 校验**：登录、初始化、上传初始化/完成/取消、文件编辑/删除、目录/标签修改、账号管理等所有非 GET/HEAD 请求校验同源；比较 Origin 与当前请求 Host/允许的开发地址，Origin 缺失或跨域直接 403；结合 `SameSite=Lax` Cookie 做 CSRF 防护；不要用 GET 做修改操作，不开放宽松 CORS。测试 Vite 开发代理同源和正式单服务都能工作，跨站请求被拒。
+- [x] **SEC-01 实现写请求同源/Origin 校验**：登录、初始化、上传初始化/完成/取消、文件编辑/删除、目录/标签修改、账号管理等所有非 GET/HEAD 请求校验同源；比较 Origin 与当前请求 Host/允许的开发地址，Origin 缺失或跨域直接 403；结合 `SameSite=Lax` Cookie 做 CSRF 防护；不要用 GET 做修改操作，不开放宽松 CORS。测试 Vite 开发代理同源和正式单服务都能工作，跨站请求被拒。（2026-12-26 完成；`server/src/middleware/same-origin.ts` 在 `createApp` 中全局挂载于 Cookie/JSON 解析之前：GET/HEAD 放行，其他方法要求 Origin 与 `req.protocol://Host` 规范化后一致；缺失、`null`、畸形、带路径、跨协议/主机/端口统一返回 403 `{code:"CROSS_ORIGIN_FORBIDDEN"}`，不进入业务处理器且不附加 CORS 头；`web/vite.config.ts` 设置 `server.cors:false`，代理保持 `changeOrigin:false` 因此保留浏览器 Host。`server/tests/same-origin.test.ts` 7 项覆盖安全方法、四种写方法同源放行、缺失/跨站/跨端口/`null`/畸形拒绝、校验先于 JSON 解析、跨站无 CORS 头与 Host/IPv6 规范化；全量 80 项、`npm run typecheck`、`npm run build` 通过。真实 `npm run dev` / `npm start` 冒烟：5173 页面经 Vite 代理同源 POST 得到 404（非 403），缺失/跨站 Origin 及 5173 Origin 直连 8787 均 403 且无 CORS 头；生产 8787 同源 POST 放行、缺失/跨站 403，清理后端口全部释放。后续登录/上传等所有 `/api` 写路由自动受保护，无需重复接线。）
 - [ ] **SEC-02 落实密码和会话安全**：确认所有哈希都用随机盐 + scrypt，比较用 timingSafeEqual；数据库仅存会话令牌哈希；Cookie 设置 HttpOnly、SameSite=Lax、按环境 Secure；退出/停用/删除/重置/自改密码后旧会话立即失效；不把会话、密码、Cookie、哈希或 DB 密码写到日志、错误响应、localStorage、URL。注意 `COOKIE_SECURE=true` 时本地 HTTP 不可调试的说明。
 - [ ] **SEC-03 添加安全响应头和隔离**：设置 `X-Content-Type-Options: nosniff`、合理的 Referrer-Policy、frame 限制（允许自身 PDF/DOCX 预览所需的最小设置）和 CSP；用户上传内容不作为应用同源脚本执行；文本用文本节点转义，SVG 只作 img，DOCX/HTML 沙箱禁用脚本，PDF/媒体按允许范围内嵌；错误页/404 不包含目录列表或文件系统路径。
 - [ ] **SEC-04 统一 sanitizer 和错误脱敏**：集中处理文件名、标签、标题、目录名等用户输入的展示转义（React 默认转义，禁止随意 dangerouslySetInnerHTML）；所有 API 错误不返回 SQL、堆栈、MySQL 密码、绝对路径和内部会话令牌；日志只记录必要请求元数据且脱敏 Cookie/Authorization/密码字段。用错误密码、坏 SQL 输入、不存在 id 等测试不存在信息泄露。
