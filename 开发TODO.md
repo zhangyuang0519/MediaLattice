@@ -28,9 +28,9 @@
 
 目标：先把“能安装、能启动、能构建、配置错会明确失败”的基础打牢，不在这一阶段写业务。
 
-- [ ] **BASE-01 建立 npm workspaces 工程**：根 `package.json` 配置 `server`、`web` 两个 workspace；根目录和两个子项目开启 TypeScript `strict`；固定 Node.js 为 24 LTS，提交一致的 lockfile。
+- [x] **BASE-01 建立 npm workspaces 工程**：根 `package.json` 配置 `server`、`web` 两个 workspace；根目录和两个子项目开启 TypeScript `strict`；固定 Node.js 为 24 LTS，提交一致的 lockfile。（2026-12-26 完成；`npm ls --workspaces --depth=0`、`npm run build` 通过）
 - [ ] **BASE-02 建立统一脚本**：根目录至少提供 `dev`、`dev:server`、`dev:web`、`build`、`start`、`test`、`test:e2e`、`db:migrate`、`reset:root-password`；确认每个脚本在 Windows PowerShell 下可运行。
-- [ ] **BASE-03 建立目录和忽略规则**：创建 `server/`、`web/`、`server/sql/`、`.env.example`、`.gitignore`；忽略 `node_modules`、`dist`、`.env`、`data/`、测试产物和临时文件；`data/` 只在运行时生成，不提交任何用户文件或示例密钥。
+- [x] **BASE-03 建立目录和忽略规则**：创建 `server/`、`web/`、`server/sql/`、`.env.example`、`.gitignore`；忽略 `node_modules`、`dist`、`.env`、`data/`、测试产物和临时文件；`data/` 只在运行时生成，不提交任何用户文件或示例密钥。（2026-12-26 完成；`git status` 确认 .env/.runtime/dist 未入库）
 - [ ] **BASE-04 实现并校验全部配置项**（`server/src/config.ts`）：加载 `.env`；支持 `HOST=127.0.0.1`、`PORT=8787`、`DB_HOST=127.0.0.1`、`DB_PORT=3306`、`DB_NAME=medialattice`、`DB_USER=medialattice_app`、`DB_PASSWORD`（无默认值，缺失/空值直接报错）、`DB_SSL=false`、`DB_CONNECTION_LIMIT=10`、`DATA_DIR=./data`、`MAX_UPLOAD_BYTES=10737418240`、`CHUNK_SIZE_BYTES=5242880`、`UPLOAD_SESSION_TTL_HOURS=168`、`COOKIE_SECURE=false`。
 - [ ] **BASE-05 配置边界校验**：校验端口、数字范围和整数类型；`CHUNK_SIZE_BYTES` 必须在 1–16 MiB；`DATA_DIR` 相对路径按项目根解析；布尔值明确解析；错误消息指出变量名但不回显 `DB_PASSWORD`。
 - [ ] **BASE-06 建立 Express 5 应用骨架**：拆分 `app.ts` 和启动入口 `server.ts`；启用基础安全响应头、JSON 请求体大小限制、请求日志和统一错误处理器；API 错误统一为 `{ error: { code, message, details? } }`，开发环境也不把堆栈、SQL、绝对路径、Cookie 返回给客户端。

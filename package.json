@@ -1,0 +1,30 @@
+{
+  "name": "medialattice",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MediaLattice — 本地可运行的媒体与文档归档系统",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "workspaces": [
+    "server",
+    "web"
+  ],
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:server": "npm --workspace server run dev",
+    "dev:web": "npm --workspace web run dev",
+    "build": "npm run build:server && npm run build:web",
+    "build:server": "npm --workspace server run build",
+    "build:web": "npm --workspace web run build",
+    "start": "npm --workspace server run start",
+    "test": "npm --workspace server run test",
+    "test:e2e": "npm --workspace web run test:e2e",
+    "db:migrate": "npm --workspace server run db:migrate",
+    "reset:root-password": "npm --workspace server run reset:root-password",
+    "typecheck": "npm --workspace server run typecheck && npm --workspace web run typecheck"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  }
+}

@@ -1,0 +1,30 @@
+# dependencies and build output
+node_modules/
+server/dist/
+web/dist/
+dist/
+
+# local configuration and secrets
+.env
+.env.*
+!.env.example
+!.env.test.example
+
+# runtime data and local helper state
+data/
+.runtime/
+coverage/
+*.tsbuildinfo
+
+# test artifacts
+test-results/
+playwright-report/
+blob-report/
+.playwright/
+tests/e2e/.auth/
+
+# OS / editor / logs
+.DS_Store
+Thumbs.db
+*.log
+*.tmp

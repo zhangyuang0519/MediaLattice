@@ -6,12 +6,10 @@ MediaLattice 把视频、图片、音频、PDF、Word、Excel 和文本等文件
 
 ## 当前状态
 
-- 仓库目前有需求文档、开发计划、AI 协作说明、本说明，以及 2026-12-26 建好的**空代码目录骨架**（仅用 `.gitkeep` 占位）。**代码还没有开始编写**；没有 `package.json`、可运行脚本、`.env.example`、`.gitignore`、迁移或测试。
-- [需求文档 v0.5](./需求文档-v0.5.md) 是当前产品与技术基线，状态为“当前基线（MySQL 版，准备进入实现）”。
-- [开发TODO.md](./开发TODO.md) 是唯一执行清单；截至 2026-12-26 建立目录骨架时，所有任务均未勾选，第一个未完成任务是 `BASE-01`，第一个里程碑是 **M0 能启动**。目录骨架只是后续实现的存放约定，不代表 `BASE-01` 或 `BASE-03` 已完成。
-- 当前用户只授权初始化目录骨架和同步文档，不要开始编写代码或工程配置；后续编码以用户最新指令为准（协作细则见 [AGENTS.md](./AGENTS.md)）。
-
-> 说明：本 README 目前是项目总览与文档入口。安装、建库、启动、备份等操作手册会在相应工程能力实现时补齐（见 TODO 的 `DOC-01`～`DOC-03`）；在那之前，仓库里没有任何可直接运行的命令。
+- **2026-12-26：已开始实现，工程底座进行中。** 已完成 `BASE-01`（npm workspaces 工程、前后端 TypeScript strict、依赖与锁文件）和 `BASE-03`（忽略规则、`.env.example`）。已用 `npm install`、`npm run build` 验证：后端 `tsc` 与前端 Vite 占位页均可构建。
+- `server/src/server.ts` 与前端页面目前仍是占位内容；配置加载、Express 骨架、数据库迁移、认证、上传等业务功能尚未实现，仓库目前**还不是可运行的完整应用**。
+- 根 `package.json` 已声明全部目标脚本，但只有 `npm install`、`npm run build` 已验证可用；其余脚本在相应模块完成后才算落地。最新进度、本机便携 MySQL 3307 与唤醒进程说明见 [交接文档.md](./交接文档.md)。
+- [需求文档 v0.5](./需求文档-v0.5.md) 是当前产品与技术基线；[开发TODO.md](./开发TODO.md) 是唯一执行清单，已勾选的任务均有验证证据。
 
 ## 第一版要做什么
 
@@ -50,9 +48,9 @@ MediaLattice 把视频、图片、音频、PDF、Word、Excel 和文本等文件
 
 技术选型依据见[需求文档第 4 节](./需求文档-v0.5.md)。数据库、分块协议、默认值和支持格式等属于已写死的基线，不能随意更换。
 
-## 仓库结构（目录骨架已建立，尚无代码）
+## 仓库结构（工程底座已落地，业务实现进行中）
 
-2026-12-26 已按规划创建下列目录，所有叶子目录目前只有 `.gitkeep` 占位。根目录的 `package.json`、`.env.example`、`.gitignore`，以及所有源码、迁移、测试和脚本尚未创建，**当前仍不是可运行工程**（依据需求 4.3、TODO `BASE-01`～`BASE-03`）：
+下面是当前约定结构；`BASE-01`～`BASE-03` 已创建根 `package.json`、共享配置、`.env.example`、`.gitignore` 与两端占位入口。其余业务源码、迁移、测试和脚本仍待实现（详见 [交接文档.md](./交接文档.md)）：
 
 ```text
 MediaLattice/
@@ -60,9 +58,9 @@ MediaLattice/
 ├── README.md                  # [已存在] 项目总览（本文件）
 ├── 需求文档-v0.5.md            # [已存在] 产品需求与技术基线，权威来源
 ├── 开发TODO.md                 # [已存在] 分阶段任务、门禁与验收索引
-├── package.json               # [待创建] 根脚本：dev/build/start/test/db:migrate…
-├── .env.example               # [待创建] 配置示例，不含真实密码
-├── .gitignore                 # [待创建] 忽略 .env、data/、node_modules、dist、测试产物
+├── package.json               # [已创建] 根脚本：dev/build/start/test/db:migrate…（部分待接入）
+├── .env.example               # [已创建] 配置示例，不含真实密码
+├── .gitignore                 # [已创建] 忽略 .env、data/、node_modules、dist、测试产物
 ├── server/                    # [目录已建] Express + TypeScript
 │   ├── sql/                   # [目录已建] 版本化 MySQL 迁移 SQL（DB-01）
 │   ├── src/
@@ -126,9 +124,9 @@ MediaLattice/
 
 推荐实施顺序：`A → B → C → D → E → F → G → H → I/J/K → L/M → N`。每个阶段末尾的 GATE 全部通过才能进入下一阶段；认证相关安全校验和上传清理不能拖到最后，详见 TODO 第 0 节。
 
-## 计划中的脚本与运行方式（尚未实现）
+## 脚本与运行方式（基础脚本已声明，完整可用性在实现中）
 
-以下是 TODO `BASE-02` 要求落地、需求文档中提到的目标脚本；在 `package.json` 出现并可用前，它们只是约定，**当前不可运行**：
+以下是根 `package.json` 已声明的目标脚本；截至 2026-12-26，仅 `npm install` 与 `npm run build` 已验证可用，其他脚本需等对应模块接入后才可运行：
 
 | 命令 | 目标用途 |
 | --- | --- |

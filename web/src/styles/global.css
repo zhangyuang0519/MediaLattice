@@ -1,0 +1,74 @@
+:root {
+  font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  color: #172326;
+  background: #f4f7f6;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+  margin: 0;
+}
+
+body {
+  min-width: 0;
+}
+
+.placeholder-shell {
+  display: grid;
+  min-height: 100vh;
+  padding: 24px;
+  place-items: center;
+  background:
+    radial-gradient(circle at 18% 20%, rgba(15, 118, 110, 0.16), transparent 34%),
+    radial-gradient(circle at 82% 78%, rgba(234, 179, 8, 0.14), transparent 32%),
+    #f4f7f6;
+}
+
+.placeholder-card {
+  width: min(100%, 560px);
+  padding: clamp(28px, 6vw, 52px);
+  border: 1px solid rgba(15, 118, 110, 0.16);
+  border-radius: 28px;
+  background: rgba(255, 255, 255, 0.86);
+  box-shadow: 0 24px 70px rgba(15, 57, 54, 0.12);
+}
+
+.placeholder-icon {
+  display: inline-grid;
+  width: 58px;
+  height: 58px;
+  margin-bottom: 20px;
+  color: #0f766e;
+  border-radius: 18px;
+  background: #dff3ef;
+  place-items: center;
+}
+
+.placeholder-eyebrow {
+  margin: 0 0 8px;
+  color: #0f766e;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.placeholder-card h1 {
+  margin: 0 0 14px;
+  font-size: clamp(28px, 5vw, 40px);
+  line-height: 1.2;
+}
+
+.placeholder-card > p:last-child {
+  margin: 0;
+  color: #536569;
+  line-height: 1.75;
+}
