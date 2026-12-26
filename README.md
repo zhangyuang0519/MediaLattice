@@ -6,9 +6,9 @@ MediaLattice 把视频、图片、音频、PDF、Word、Excel 和文本等文件
 
 ## 当前状态
 
-- **2026-12-26：工程底座部分完成，MySQL 数据基础已落地。** 已完成 `BASE-01`、`BASE-03`、`BASE-04/05`，以及 B 阶段 `DB-01`～`DB-15` 与 `DB-GATE`。配置与数据库服务端测试共 **27 项通过**；`npm run typecheck` 通过。`npm run db:migrate` 已对真实开发库应用初始迁移并验证重复执行跳过；迁移建立 8 张业务表、`schema_migrations`、约束与索引，具体见 [交接文档.md](./交接文档.md)。
-- `server/src/server.ts` 与前端页面目前仍是占位内容；Express 应用骨架（下一个任务 `BASE-06`）、认证、上传等业务功能尚未实现，仓库目前**还不是可运行的完整应用**。
-- 根 `package.json` 已声明全部目标脚本；目前 `npm install`、`npm run build`、`npm test`（服务端配置与数据库测试）、`npm run typecheck`、`npm run db:migrate` 已验证，`dev`、`start`、`test:e2e`、`reset:root-password` 等仍需等对应模块接入。本机便携 MySQL 3307 与唤醒进程说明见 [交接文档.md](./交接文档.md)。
+- **2026-12-26：工程底座部分完成，MySQL 数据基础与 Express 5 应用骨架已落地。** 已完成 `BASE-01`、`BASE-03`、`BASE-04/05/06`，以及 B 阶段 `DB-01`～`DB-15` 与 `DB-GATE`。配置、数据库与应用骨架服务端测试共 **36 项通过**；`npm run typecheck`、`npm run build` 通过；构建产物 `server/dist/server.js` 的真实启动冒烟已得到 `/api/not-there` 的 JSON 404、安全响应头与请求 ID。`npm run db:migrate` 已对真实开发库应用初始迁移并验证重复执行跳过；迁移建立 8 张业务表、`schema_migrations`、约束与索引，具体见 [交接文档.md](./交接文档.md)。
+- 后端已有可启动的 HTTP 骨架（`server/src/app.ts`、`server/src/server.ts`），但没有业务路由，尚未托管前端，也未在启动前连接/检查 MySQL，亦无优雅退出；前端页面仍是占位内容，**下一个任务 `BASE-07`**。认证、上传等业务功能尚未实现，仓库目前**还不是可运行的完整应用**。
+- 根 `package.json` 已声明全部目标脚本；目前 `npm install`、`npm run build`、`npm test`（服务端配置、数据库与应用骨架测试）、`npm run typecheck`、`npm run db:migrate` 已验证，也已直接运行构建产物做了 HTTP 冒烟；`dev`、`start`、`test:e2e`、`reset:root-password` 等仍需等对应模块接入。本机便携 MySQL 3307 与唤醒进程说明见 [交接文档.md](./交接文档.md)。
 - [需求文档 v0.5](./需求文档-v0.5.md) 是当前产品与技术基线；[开发TODO.md](./开发TODO.md) 是唯一执行清单，已勾选的任务均有验证证据。
 
 ## 第一版要做什么
@@ -50,7 +50,7 @@ MediaLattice 把视频、图片、音频、PDF、Word、Excel 和文本等文件
 
 ## 仓库结构（工程底座已落地，业务实现进行中）
 
-下面是当前约定结构；已落地工程配置、服务端配置层、数据库连接池/迁移器/事务/错误映射、初始迁移 SQL 与对应测试。Express 骨架、认证、上传及前端业务源码仍待实现（详见 [交接文档.md](./交接文档.md)）：
+下面是当前约定结构；已落地工程配置、服务端配置层、Express 5 HTTP 骨架（统一错误、基础安全头、请求日志、监听入口）、数据库连接池/迁移器/事务/错误映射、初始迁移 SQL 与对应测试。认证、上传及前端业务源码仍待实现（详见 [交接文档.md](./交接文档.md)）：
 
 ```text
 MediaLattice/
@@ -64,13 +64,15 @@ MediaLattice/
 ├── server/                    # [目录已建] Express + TypeScript
 │   ├── sql/                   # [已落地] 版本化 MySQL 迁移 SQL（001_initial_schema.sql）
 │   ├── src/
+│   │   ├── app.ts             # [已落地] BASE-06 Express 应用：安全头、JSON 体限制、路由挂载、统一错误
+│   │   ├── server.ts          # [已落地] BASE-06 HTTP 启动入口；启动前 DB 检查/优雅退出待 BASE-09/10
 │   │   ├── db/                # [已落地] MySQL 连接池、迁移器、事务、错误映射
-│   │   ├── middleware/        # [目录已建] 认证、角色守卫、同源/CSRF 校验、统一错误等
+│   │   ├── middleware/        # [部分已落地] 安全头、请求日志、统一错误/JSON 404；认证与角色待补
 │   │   ├── routes/            # [目录已建] Express 路由（按业务域拆分）
 │   │   ├── services/          # [目录已建] 业务规则、权限、上传状态机等
 │   │   ├── storage/           # [目录已建] 本地文件存储、分块与原子落盘
 │   │   └── utils/             # [目录已建] 哈希、文件指纹、MIME、文件名与校验工具
-│   └── tests/                 # [已落地配置/数据库测试] Node.js 内置测试运行器（helpers/ 提供独立测试库与临时 DATA_DIR）
+│   └── tests/                 # [已落地配置/数据库/应用骨架测试] Node.js 内置测试运行器（helpers/ 提供独立测试库与临时 DATA_DIR）
 ├── web/                       # [目录已建] React + Vite + TypeScript
 │   └── src/
 │       ├── api/               # [目录已建] API 客户端与共享类型
@@ -94,7 +96,7 @@ MediaLattice/
 
 - 空目录使用 `.gitkeep` 占位，便于 Git 跟踪目录；写入真实文件后可以删除该目录的 `.gitkeep`。这些占位文件不是源码，也不代表相应功能已实现。
 - `server/src/` 下的子目录表示职责边界，`web/src/features/` 按业务域组织；具体文件名、路由名和组件名在实现对应 TODO 任务时确定。`server/src/config.ts`、`server/src/app.ts`、`server/src/server.ts` 等入口文件以后直接放在 `server/src/` 下。
-- `server/tests/` 已使用 Node.js 内置测试运行器（当前为配置与数据库测试），测试库 `medialattice_test` 单独迁移/清理；`tests/e2e/` 的 Playwright 配置尚未接入。
+- `server/tests/` 已使用 Node.js 内置测试运行器（当前为配置、数据库与应用骨架测试，共 36 项），测试库 `medialattice_test` 单独迁移/清理；`tests/e2e/` 的 Playwright 配置尚未接入。
 - `data/` 当前没有创建、也不应纳入版本控制；忽略规则已落地，它将在 `BASE-09` 接入后在服务启动时按 `DATA_DIR` 生成。
 - 数据库只存元数据，MySQL 数据目录**不在**仓库的 `data/` 中；原始文件与分块只放在 `DATA_DIR`（默认 `./data`），`uploads/`、`chunks/`、`data/` 绝不作为静态资源暴露。
 - 正式文件名与分块路径只由系统生成的 `storage_key`、`uploadId`、整数索引组成，原始文件名只作为元数据，绝不参与磁盘路径拼接。
@@ -126,7 +128,7 @@ MediaLattice/
 
 ## 脚本与运行方式（基础脚本已声明，完整可用性在实现中）
 
-以下是根 `package.json` 已声明的目标脚本；截至 2026-12-26，已验证 `npm install`、`npm run build`、`npm test`（服务端配置与数据库 27 项）、`npm run typecheck`、`npm run db:migrate`；其他脚本需等对应模块接入后才可运行：
+以下是根 `package.json` 已声明的目标脚本；截至 2026-12-26，已验证 `npm install`、`npm run build`、`npm test`（服务端配置、数据库与应用骨架 36 项）、`npm run typecheck`、`npm run db:migrate`，并直接运行 `server/dist/server.js` 做了 HTTP 冒烟；`dev`、`start`、`test:e2e`、`reset:root-password` 仍需等对应模块接入后才可验证：
 
 | 命令 | 目标用途 |
 | --- | --- |

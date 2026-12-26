@@ -6,7 +6,7 @@
 >
 > 约定：路由名、组件名、依赖库和常量取值是便于落地的建议；需求已经写死的规则（MySQL、分块协议、默认值、支持格式等）不能改。需求没有指定的细节（会话有效期、限流阈值、密码最短长度、标签长度上限等）在实现时定下来，并集中成常量或配置。
 >
-> 当前进度（2026-12-26）：用户已授权开始实现。工程底座中 `BASE-01`、`BASE-03`、`BASE-04`、`BASE-05` 已完成；B 阶段 `DB-01`～`DB-15` 与 `DB-GATE` 已完成并验证（`server/tests/db.test.ts` 17 项 + 配置 10 项，共 27 项通过）。`BASE-02` 仍需等 `BASE-06`～`BASE-10` 接入后逐项验证，下一个未完成任务是 `BASE-06`。实时状态以本文件勾选与 [交接文档.md](./交接文档.md) 为准。
+> 当前进度（2026-12-26）：用户已授权开始实现。工程底座中 `BASE-01`、`BASE-03`、`BASE-04`、`BASE-05`、`BASE-06` 已完成；B 阶段 `DB-01`～`DB-15` 与 `DB-GATE` 已完成并验证（`server/tests/db.test.ts` 17 项 + 配置 10 项 + 应用骨架 9 项，共 36 项通过）。`BASE-02` 仍需等其它底座任务接入后逐项验证，下一个未完成任务是 `BASE-07`。实时状态以本文件勾选与 [交接文档.md](./交接文档.md) 为准。
 
 ## 0. 实施顺序与完成定义
 
@@ -33,7 +33,7 @@
 - [x] **BASE-03 建立目录和忽略规则**：创建 `server/`、`web/`、`server/sql/`、`.env.example`、`.gitignore`；忽略 `node_modules`、`dist`、`.env`、`data/`、测试产物和临时文件；`data/` 只在运行时生成，不提交任何用户文件或示例密钥。（2026-12-26 完成；`git status` 确认 .env/.runtime/dist 未入库）
 - [x] **BASE-04 实现并校验全部配置项**（`server/src/config.ts`）：加载 `.env`；支持 `HOST=127.0.0.1`、`PORT=8787`、`DB_HOST=127.0.0.1`、`DB_PORT=3306`、`DB_NAME=medialattice`、`DB_USER=medialattice_app`、`DB_PASSWORD`（无默认值，缺失/空值直接报错）、`DB_SSL=false`、`DB_CONNECTION_LIMIT=10`、`DATA_DIR=./data`、`MAX_UPLOAD_BYTES=10737418240`、`CHUNK_SIZE_BYTES=5242880`、`UPLOAD_SESSION_TTL_HOURS=168`、`COOKIE_SECURE=false`。（2026-12-26 完成；`server/tests/config.test.ts` 10 项通过）
 - [x] **BASE-05 配置边界校验**：校验端口、数字范围和整数类型；`CHUNK_SIZE_BYTES` 必须在 1–16 MiB；`DATA_DIR` 相对路径按项目根解析；布尔值明确解析；错误消息指出变量名但不回显 `DB_PASSWORD`。（2026-12-26 完成；`server/tests/config.test.ts` 覆盖默认值、边界、非法值、加载与不泄露密码）
-- [ ] **BASE-06 建立 Express 5 应用骨架**：拆分 `app.ts` 和启动入口 `server.ts`；启用基础安全响应头、JSON 请求体大小限制、请求日志和统一错误处理器；API 错误统一为 `{ error: { code, message, details? } }`，开发环境也不把堆栈、SQL、绝对路径、Cookie 返回给客户端。
+- [x] **BASE-06 建立 Express 5 应用骨架**：拆分 `app.ts` 和启动入口 `server.ts`；启用基础安全响应头、JSON 请求体大小限制、请求日志和统一错误处理器；API 错误统一为 `{ error: { code, message, details? } }`，开发环境也不把堆栈、SQL、绝对路径、Cookie 返回给客户端。（2026-12-26 完成；`server/tests/app.test.ts` 9 项，全服务端 36 项通过；`npm run typecheck`、`npm run build` 通过；构建产物 `server/dist/server.js` 启动后 `GET /api/not-there` 冒烟得到 JSON 404、安全响应头、`X-Request-Id` 与一条脱敏请求日志）
 - [ ] **BASE-07 配置 Vite + React + TypeScript**：开发时 Vite 将 `/api` 代理到 Express；生产构建输出到 `web/dist`，由 Express 托管静态资源和 SPA 回退；`/api/*` 的 404 仍然是 JSON，不能回退成 HTML；`data/` 永远不能被静态托管。
 - [ ] **BASE-08 打通两种运行模式**：开发时用一条 `npm run dev` 同时启动 API 和 Vite；演示时 `npm run build` 后 `npm start`，只开一个 Node 服务即可访问页面和接口；确认访问地址默认只在本机。
 - [ ] **BASE-09 实现启动前检查**：先校验配置、创建 `DATA_DIR/uploads`、`DATA_DIR/chunks`，再连接 MySQL 并确认迁移完整，全部成功才开始监听；任一项失败给出中文可理解的错误并以非零状态退出，绝不回退到 SQLite 或内存存储。
@@ -61,7 +61,7 @@
 - [x] **DB-13 补全常用查询索引**：按会话令牌哈希查管理员；按 `upload_sessions(admin_id, status, expires_at)` 列待续传；按 `upload_parts(upload_id, part_index)`；按文件 `uploaded_at`、`category`、`folder_id`、`uploader_id`；标签名和 `file_tags` 双向查询；不要为每个请求临时建索引或一次读全表。（2026-12-26 完成；`db.test.ts` 断言 `information_schema.statistics` 中索引名、唯一性、列顺序）
 - [x] **DB-14 保证空库和重复迁移正确**：`npm run db:migrate` 连续执行两次结果一致；迁移缺失或校验值不一致时启动失败；数据库地址、端口、库名、账号或密码错误时要能区分并清晰报错，不打印密码。（2026-12-26 完成；真实 CLI 连续两次：先应用 1 后跳过 1；`db.test.ts` 覆盖缺失/篡改/未知迁移与安全错误信息映射）
 - [x] **DB-15 写数据模型验证**：检查实际 MySQL 中所有表是 InnoDB、字符集 utf8mb4；外键确为预期动作；空库无任何预置管理员、默认密码、示例文件；测试库与开发库隔离。（2026-12-26 完成；`db.test.ts` 验证 9 张表引擎/排序规则、18 个关键索引、空库零业务数据；测试库名必须 `_test` 后缀并清空）
-- [x] **DB-GATE 门禁**：空库迁移通过；重复迁移通过；删除一条目录后文件保留且 `folder_id` 为空；删除上传会话后分块行消失；删除管理员后文件和上传人快照保留，未完成会话的数据库记录被清理。（2026-12-26 通过；证据见 `server/tests/db.test.ts` 的迁移幂等、目录外键、上传分块级联与管理员删除场景，`npm.cmd --workspace server test` 27 项全通过）
+- [x] **DB-GATE 门禁**：空库迁移通过；重复迁移通过；删除一条目录后文件保留且 `folder_id` 为空；删除上传会话后分块行消失；删除管理员后文件和上传人快照保留，未完成会话的数据库记录被清理。（2026-12-26 通过；证据见 `server/tests/db.test.ts` 的迁移幂等、目录外键、上传分块级联与管理员删除场景，`npm.cmd --workspace server test` 36 项全通过）
 
 ---
 
