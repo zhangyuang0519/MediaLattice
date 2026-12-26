@@ -1,4 +1,5 @@
 import express, { type Express, type Router } from "express";
+import cookieParser from "cookie-parser";
 import { errorHandler, notFoundHandler, defaultErrorLogger, type ErrorLogFn } from "./middleware/errors.js";
 import { requestLogger, defaultRequestLogger, type RequestLogFn } from "./middleware/request-logger.js";
 import { securityHeaders } from "./middleware/security-headers.js";
@@ -29,6 +30,8 @@ export function createApp(options: CreateAppOptions = {}): Express {
 
   app.use(securityHeaders);
   app.use(requestLogger(options.requestLog ?? defaultRequestLogger));
+  // 仅解析 Cookie 请求头；不启用签名 Cookie，会话有效性与权限仍由服务端校验。
+  app.use(cookieParser());
 
   // 只对 /api 解析 JSON；超过上限由统一错误处理器转换成 JSON 413。
   app.use("/api", express.json({ limit: JSON_BODY_LIMIT_BYTES, strict: true }));

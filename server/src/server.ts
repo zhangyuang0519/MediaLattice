@@ -2,6 +2,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ConfigError, loadConfig } from "./config.js";
 import { formatListenUrl } from "./http-server.js";
+import { startSessionCleanup } from "./services/session.js";
 import { createShutdownController, installShutdownHandlers } from "./shutdown.js";
 import { StartupError, startApplication } from "./startup.js";
 
@@ -21,7 +22,11 @@ async function main(): Promise<void> {
   try {
     const running = await startApplication(config);
     const { server } = running;
-    installShutdownHandlers(createShutdownController(running));
+    // 登录会话按绝对时间过期；每小时清理一次，关闭时由优雅退出控制器等待其停止。
+    const sessionCleanup = startSessionCleanup(running.pool);
+    installShutdownHandlers(
+      createShutdownController({ ...running, backgroundTasks: [sessionCleanup] }),
+    );
     const address = server.address();
     const listeningPort =
       address && typeof address === "object" ? address.port : config.port;
