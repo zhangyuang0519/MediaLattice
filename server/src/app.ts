@@ -2,6 +2,7 @@ import express, { type Express, type Router } from "express";
 import { errorHandler, notFoundHandler, defaultErrorLogger, type ErrorLogFn } from "./middleware/errors.js";
 import { requestLogger, defaultRequestLogger, type RequestLogFn } from "./middleware/request-logger.js";
 import { securityHeaders } from "./middleware/security-headers.js";
+import { mountWebApp } from "./static-web.js";
 
 /** 普通 JSON 请求体上限（上传分块走原始二进制路由，不使用此限制）。 */
 export const JSON_BODY_LIMIT_BYTES = 1024 * 1024;
@@ -9,6 +10,11 @@ export const JSON_BODY_LIMIT_BYTES = 1024 * 1024;
 export interface CreateAppOptions {
   /** 业务 API 路由，由 createApp 挂载到 /api；便于组合与测试。 */
   apiRouter?: Router;
+  /**
+   * 前端生产构建目录（通常为 web/dist）。仅由 server.ts 或测试显式传入；
+   * 不传时只注册 API 与 JSON 404，不读取任何静态文件。
+   */
+  webDistDir?: string;
   requestLog?: RequestLogFn;
   errorLog?: ErrorLogFn;
 }
@@ -29,6 +35,13 @@ export function createApp(options: CreateAppOptions = {}): Express {
 
   if (options.apiRouter) {
     app.use("/api", options.apiRouter);
+  }
+
+  // API 的未匹配路由必须先在这里结束，任何 Accept/路径都不得回退为前端 HTML。
+  app.use("/api", notFoundHandler);
+
+  if (options.webDistDir) {
+    mountWebApp(app, options.webDistDir);
   }
 
   app.use(notFoundHandler);

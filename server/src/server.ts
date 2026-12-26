@@ -2,7 +2,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Server } from "node:http";
 import { createApp } from "./app.js";
-import { loadConfig, type AppConfig } from "./config.js";
+import { loadConfig, WEB_DIST_DIR, type AppConfig } from "./config.js";
 
 /** 把监听地址格式化成可直接点击的本地 URL（IPv6 加方括号）。 */
 export function formatListenUrl(host: string, port: number): string {
@@ -30,7 +30,7 @@ export function describeListenFailure(error: unknown): string {
  * 当前阶段只校验配置，不能把此入口当作完整的生产启动流程。
  */
 export async function startHttpServer(config: AppConfig): Promise<Server> {
-  const app = createApp();
+  const app = createApp({ webDistDir: WEB_DIST_DIR });
   return new Promise<Server>((resolve, reject) => {
     const server = app.listen(config.port, config.host);
     server.once("listening", () => resolve(server));

@@ -12,6 +12,13 @@ export interface RequestLogEntry {
 
 export type RequestLogFn = (entry: RequestLogEntry) => void;
 
+/** 取包含挂载前缀的原始路径并去掉查询串；路由改变 req.url 后日志仍应完整。 */
+export function requestPathForLog(req: Request): string {
+  const originalUrl = req.originalUrl || req.url || "/";
+  const queryIndex = originalUrl.indexOf("?");
+  return queryIndex === -1 ? originalUrl : originalUrl.slice(0, queryIndex);
+}
+
 /** 去掉控制字符并限长，避免把换行等注入日志行。 */
 export function sanitizeLogValue(value: string, maxLength = 512): string {
   return value.replace(/[\u0000-\u001f\u007f]/g, "?").slice(0, maxLength);
@@ -33,6 +40,7 @@ export function requestLogger(log: RequestLogFn = defaultRequestLogger) {
   return (req: Request, res: Response, next: NextFunction): void => {
     const requestId = randomUUID();
     const startedAt = process.hrtime.bigint();
+    const path = sanitizeLogValue(requestPathForLog(req));
     res.locals.requestId = requestId;
     res.setHeader("X-Request-Id", requestId);
 
@@ -46,7 +54,7 @@ export function requestLogger(log: RequestLogFn = defaultRequestLogger) {
       const entry: RequestLogEntry = {
         requestId,
         method: sanitizeLogValue(req.method, 16),
-        path: sanitizeLogValue(req.path),
+        path,
         status: res.statusCode,
         durationMs,
       };

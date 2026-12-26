@@ -8,7 +8,8 @@ const projectRoot = path.resolve(webRoot, "..");
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, projectRoot, "");
-  const apiPort = env.PORT?.trim() || "8787";
+  // 与后端一致：进程环境变量优先，其次 .env，最后默认 8787。
+  const apiPort = process.env.PORT?.trim() || env.PORT?.trim() || "8787";
   return {
     plugins: [react()],
     server: {

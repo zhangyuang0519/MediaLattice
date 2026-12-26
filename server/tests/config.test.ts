@@ -162,6 +162,9 @@ test("parseConfig: 数据库名、用户、主机与 DATA_DIR 的非法值", () 
   expectConfigError({ DB_PASSWORD: "p", DB_HOST: "host name" }, "DB_HOST");
   expectConfigError({ DB_PASSWORD: "p", DATA_DIR: PROJECT_ROOT }, "DATA_DIR");
   expectConfigError({ DB_PASSWORD: "p", DATA_DIR: path.join(PROJECT_ROOT, "web") }, "DATA_DIR");
+  expectConfigError({ DB_PASSWORD: "p", DATA_DIR: path.join(PROJECT_ROOT, "web", "dist", "data") }, "DATA_DIR");
+  expectConfigError({ DB_PASSWORD: "p", DATA_DIR: path.join(PROJECT_ROOT, "server", "data") }, "DATA_DIR");
+  expectConfigError({ DB_PASSWORD: "p", DATA_DIR: path.join(PROJECT_ROOT, "tests", "data") }, "DATA_DIR");
 });
 
 test("loadConfig: 读取指定 .env，且已有环境变量优先", () => {

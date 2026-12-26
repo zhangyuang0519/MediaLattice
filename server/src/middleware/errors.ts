@@ -1,5 +1,5 @@
 import type { ErrorRequestHandler, Request, Response } from "express";
-import { sanitizeLogValue } from "./request-logger.js";
+import { requestPathForLog, sanitizeLogValue } from "./request-logger.js";
 
 /** 业务代码可主动抛出的、可以安全返回给客户端的错误。 */
 export class AppError extends Error {
@@ -123,7 +123,7 @@ function logInternalFailure(
     log({
       requestId,
       method: sanitizeLogValue(req.method, 16),
-      path: sanitizeLogValue(req.path),
+      path: sanitizeLogValue(requestPathForLog(req)),
       status,
       name: safeErrorName(error),
       code: safeErrorCode(error),

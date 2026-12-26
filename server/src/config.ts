@@ -165,14 +165,21 @@ function readDataDir(env: NodeJS.ProcessEnv): string {
     throw new ConfigError("DATA_DIR", "不能包含空字符");
   }
   const resolved = path.resolve(PROJECT_ROOT, value);
-  const forbidden = new Set(
-    [PROJECT_ROOT, SERVER_ROOT, path.join(PROJECT_ROOT, "web"), path.join(PROJECT_ROOT, "tests")].map(
-      (entry) => (process.platform === "win32" ? path.resolve(entry).toLowerCase() : path.resolve(entry)),
-    ),
-  );
-  const comparable = process.platform === "win32" ? resolved.toLowerCase() : resolved;
-  if (forbidden.has(comparable)) {
-    throw new ConfigError("DATA_DIR", "不能指向项目根目录或源码目录，请使用独立的数据目录");
+  const comparable = (entry: string): string => {
+    const absolute = path.resolve(entry);
+    return process.platform === "win32" ? absolute.toLowerCase() : absolute;
+  };
+  const isWithin = (candidate: string, parent: string): boolean => {
+    const normalizedCandidate = comparable(candidate);
+    const normalizedParent = comparable(parent);
+    const prefix = normalizedParent.endsWith(path.sep) ? normalizedParent : `${normalizedParent}${path.sep}`;
+    return normalizedCandidate === normalizedParent || normalizedCandidate.startsWith(prefix);
+  };
+  // data 目录不得进入静态目录 web/（尤其 web/dist）或任何源码/测试目录；
+  // 允许项目根下的 ./data，但根目录本身不能被当作数据目录。
+  const forbiddenTree = [SERVER_ROOT, path.join(PROJECT_ROOT, "web"), path.join(PROJECT_ROOT, "tests")];
+  if (comparable(resolved) === comparable(PROJECT_ROOT) || forbiddenTree.some((root) => isWithin(resolved, root))) {
+    throw new ConfigError("DATA_DIR", "不能指向项目根目录、server、web、tests 或其子目录，请使用独立的数据目录");
   }
   return resolved;
 }
