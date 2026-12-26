@@ -53,7 +53,7 @@ test("parseConfig: 显式值、布尔值和相对/绝对 DATA_DIR", () => {
     DB_CONNECTION_LIMIT: "25",
     DATA_DIR: "./runtime-data",
     MAX_UPLOAD_BYTES: "1048576",
-    CHUNK_SIZE_BYTES: "262144",
+    CHUNK_SIZE_BYTES: "1048576",
     UPLOAD_SESSION_TTL_HOURS: "72",
     COOKIE_SECURE: "true",
   });
@@ -70,7 +70,7 @@ test("parseConfig: 显式值、布尔值和相对/绝对 DATA_DIR", () => {
   });
   assert.equal(config.dataDir, path.join(PROJECT_ROOT, "runtime-data"));
   assert.equal(config.maxUploadBytes, 1048576);
-  assert.equal(config.chunkSizeBytes, 262144);
+  assert.equal(config.chunkSizeBytes, 1048576);
   assert.equal(config.uploadSessionTtlHours, 72);
   assert.equal(config.cookieSecure, true);
 
@@ -132,11 +132,13 @@ test("parseConfig: 上传配置边界与分块 1–16 MiB 限制", () => {
   }
   expectConfigError({ DB_PASSWORD: "p", MAX_UPLOAD_BYTES: "9007199254740992" }, "MAX_UPLOAD_BYTES");
   expectConfigError({ DB_PASSWORD: "p", UPLOAD_SESSION_TTL_HOURS: "8761" }, "UPLOAD_SESSION_TTL_HOURS");
-  expectConfigError({ DB_PASSWORD: "p", CHUNK_SIZE_BYTES: "0" }, "CHUNK_SIZE_BYTES");
+  for (const value of ["0", "1", "1048575"]) {
+    expectConfigError({ DB_PASSWORD: "p", CHUNK_SIZE_BYTES: value }, "CHUNK_SIZE_BYTES");
+  }
   expectConfigError({ DB_PASSWORD: "p", CHUNK_SIZE_BYTES: "16777217" }, "CHUNK_SIZE_BYTES");
   assert.equal(
-    parseConfig({ DB_PASSWORD: "p", CHUNK_SIZE_BYTES: "1" }).chunkSizeBytes,
-    1,
+    parseConfig({ DB_PASSWORD: "p", CHUNK_SIZE_BYTES: "1048576" }).chunkSizeBytes,
+    1024 * 1024,
   );
   assert.equal(
     parseConfig({ DB_PASSWORD: "p", CHUNK_SIZE_BYTES: "16777216" }).chunkSizeBytes,
