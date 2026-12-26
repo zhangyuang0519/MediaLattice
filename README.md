@@ -6,9 +6,9 @@ MediaLattice 把视频、图片、音频、PDF、Word、Excel 和文本等文件
 
 ## 当前状态
 
-- **2026-12-26：本地开发与演示所需的工程底座和 M0 启动门禁已打通。** 已完成 `BASE-01`、`BASE-03`～`BASE-10`、`BASE-GATE`，以及 B 阶段 `DB-01`～`DB-15` 与 `DB-GATE`。配置、数据库、应用骨架、静态托管、启动前检查、优雅退出、密码、会话、SEC-01 同源校验、AUTH-03 认证/角色守卫、AUTH-04 初始化状态、AUTH-05 root 首次初始化、AUTH-06 登录/失败限流、AUTH-07 退出/当前用户、AUTH-08 修改自己的密码与 AUTH-09 root 密码本机维护命令测试共 **129 项通过**；`npm run typecheck`、`npm run build` 通过。服务在监听前会校验 `DATA_DIR/uploads` 与 `chunks`、MySQL 连接和迁移完整性；任一步失败都会中文报错并非零退出，不回退 SQLite/内存，失败时不占用端口。收到 SIGINT/SIGTERM 时会停止接收新请求、释放在途请求、停止会话过期清理等后台任务并关闭数据库连接池。`npm run db:migrate` 已对真实开发库应用初始迁移并验证重复执行跳过；迁移建立 8 张业务表、`schema_migrations`、约束与索引。已从无 `.env`、无 `node_modules` 的干净副本按 README 执行 `npm ci` 与 `npm run build`；缺失/错误数据库密码、错误数据库名、MySQL 停止或不可达都会在监听前中文报错并以退出码 1 退出。真实 MySQL 重启后的冷认证问题已修复：本机回环非 TLS 连接支持 `caching_sha2_password` 公钥获取，远程仍需 `DB_SSL=true`。C 阶段进行中：AUTH-01 密码哈希与策略（scrypt 独立随机盐、自描述格式、异步校验）与 AUTH-02 数据库会话（令牌只存 SHA-256 摘要、HttpOnly/SameSite=Lax Cookie、7 天绝对过期、节流更新 `last_seen_at`、每小时清理）与 AUTH-03 认证中间件/默认 API 门禁/角色守卫（每次请求重新校验 Cookie 会话与管理员启用状态；未登录统一 401，子管理员访问 `/api/admins` 返回 403，公开白名单仅 `/api/setup/status`、`/api/setup/init`、`/api/auth/login`）与 AUTH-04 初始化状态接口（公开只读 `GET /api/setup/status`，仅返回 `{initialized}`，空库为 false）与 AUTH-05 root 首次初始化（公开 `POST /api/setup/init`：在事务中创建唯一 root 与首个会话，并发只成功一次，会话失败则回滚，重复 409）与 AUTH-06 密码登录（公开 `POST /api/auth/login`：未知用户/错密码/停用账号统一 401，按 IP+用户名在 15 分钟内 5 次失败后 429 并给 `Retry-After`，成功后更新 `last_login_at` 并设置数据库会话 Cookie）与 AUTH-07 退出和当前用户接口（需登录的 `GET /api/auth/me` 只返回最小管理员字段；`POST /api/auth/logout` 删除当前会话并清 Cookie，旧 Cookie 立即 401）与 AUTH-08 修改自己的密码（需登录的 `PATCH /api/auth/password` 校验当前密码与新密码策略，事务内复核后更新 scrypt 哈希并撤销该账号全部会话，成功 204 清 Cookie；并发改密只有一个成功；旧密码、旧会话与旧 Cookie 立即失效）与 AUTH-09 root 密码本机维护命令（`npm run reset:root-password` 仅服务器本机交互/管道输入，二次确认新密码，事务中更新 root 哈希并撤销 root 全部会话；不提供 HTTP 后门）已完成；另已提前落地 SEC-01 全局写请求同源/Origin 校验（所有写请求在 Cookie/JSON 解析前校验，缺失或跨站 403 且不开放宽松 CORS；Vite 代理保留 Host，开发与生产都通过冒烟）。这些模块已接入 API 门禁，目前业务路由有公开只读 `GET /api/setup/status`、公开 `POST /api/setup/init`、公开 `POST /api/auth/login`，以及需登录的 `GET /api/auth/me`、`POST /api/auth/logout` 与 `PATCH /api/auth/password`；管理员管理、上传等其余接口尚未实现。具体见 [交接文档.md](./交接文档.md)。
-- 两种运行模式已做真实进程冒烟：`npm run dev` 同开 `127.0.0.1:8787` API 与 `127.0.0.1:5173` Vite，Vite 入口页面与经代理的受保护 `/api` 未登录 401 JSON 正常，任一子进程失败时另一个会随之停止；构建后 `npm start` 只开一个 `node dist/server.js` 进程监听 `127.0.0.1:8787`，页面、哈希资源、深链均正常，`/api` 未认证请求按默认门禁返回 401、公开初始化状态接口返回 200 JSON；同源空 `POST /api/setup/init` 会到达路由并返回 400 校验错误，同源空 `POST /api/auth/login` 返回 400 `INVALID_LOGIN_INPUT`、未知用户返回 401 `INVALID_CREDENTIALS`；缺失或跨站 Origin 的写请求仍先 403。同源/Origin 冒烟也通过：经 Vite 代理与生产单服务的同源写请求可到达认证门禁，缺失或跨站 Origin 均先 403 且无 CORS 允许头。两者都会先执行启动前检查；后端优雅退出已接入，但业务路由目前只有初始化状态、root 首次初始化、登录、当前用户、退出与修改自己的密码接口，前端仍是 React 占位页，管理员管理、上传等其余业务功能尚未实现，仓库目前**还不是可运行的完整应用**。
-- 根 `package.json` 已声明全部目标脚本；目前 `npm install`、`npm run dev`、`npm run build`、`npm start`、`npm test`（服务端 129 项）、`npm run typecheck`、`npm run db:migrate`、`npm run reset:root-password` 已验证；`test:e2e` 仍需等 Playwright 测试基础接入后才能验证，因此 `BASE-02` 尚未勾选；`BASE-GATE` 已通过（开发代理与生产单服务页面冒烟等证据见 [交接文档.md](./交接文档.md)）。本机便携 MySQL 3307 与唤醒进程说明见 [交接文档.md](./交接文档.md)。
+- **2026-12-26：本地开发与演示所需的工程底座和 M0 启动门禁已打通。** 已完成 `BASE-01`、`BASE-03`～`BASE-10`、`BASE-GATE`，以及 B 阶段 `DB-01`～`DB-15` 与 `DB-GATE`。配置、数据库、应用骨架、静态托管、启动前检查、优雅退出、密码、会话、SEC-01 同源校验、AUTH-03 认证/角色守卫、AUTH-04 初始化状态、AUTH-05 root 首次初始化、AUTH-06 登录/失败限流、AUTH-07 退出/当前用户、AUTH-08 修改自己的密码与 AUTH-09 root 密码本机维护命令测试共 **129 项通过**；`npm run typecheck`、`npm run build` 通过。服务在监听前会校验 `DATA_DIR/uploads` 与 `chunks`、MySQL 连接和迁移完整性；任一步失败都会中文报错并非零退出，不回退 SQLite/内存，失败时不占用端口。收到 SIGINT/SIGTERM 时会停止接收新请求、释放在途请求、停止会话过期清理等后台任务并关闭数据库连接池。`npm run db:migrate` 已对真实开发库应用初始迁移并验证重复执行跳过；迁移建立 8 张业务表、`schema_migrations`、约束与索引。已从无 `.env`、无 `node_modules` 的干净副本按 README 执行 `npm ci` 与 `npm run build`；缺失/错误数据库密码、错误数据库名、MySQL 停止或不可达都会在监听前中文报错并以退出码 1 退出。真实 MySQL 重启后的冷认证问题已修复：本机回环非 TLS 连接支持 `caching_sha2_password` 公钥获取，远程仍需 `DB_SSL=true`。C 阶段进行中：AUTH-01 密码哈希与策略（scrypt 独立随机盐、自描述格式、异步校验）与 AUTH-02 数据库会话（令牌只存 SHA-256 摘要、HttpOnly/SameSite=Lax Cookie、7 天绝对过期、节流更新 `last_seen_at`、每小时清理）与 AUTH-03 认证中间件/默认 API 门禁/角色守卫（每次请求重新校验 Cookie 会话与管理员启用状态；未登录统一 401，子管理员访问 `/api/admins` 返回 403，公开白名单仅 `/api/setup/status`、`/api/setup/init`、`/api/auth/login`）与 AUTH-04 初始化状态接口（公开只读 `GET /api/setup/status`，仅返回 `{initialized}`，空库为 false）与 AUTH-05 root 首次初始化（公开 `POST /api/setup/init`：在事务中创建唯一 root 与首个会话，并发只成功一次，会话失败则回滚，重复 409）与 AUTH-06 密码登录（公开 `POST /api/auth/login`：未知用户/错密码/停用账号统一 401，按 IP+用户名在 15 分钟内 5 次失败后 429 并给 `Retry-After`，成功后更新 `last_login_at` 并设置数据库会话 Cookie）与 AUTH-07 退出和当前用户接口（需登录的 `GET /api/auth/me` 只返回最小管理员字段；`POST /api/auth/logout` 删除当前会话并清 Cookie，旧 Cookie 立即 401）与 AUTH-08 修改自己的密码（需登录的 `PATCH /api/auth/password` 校验当前密码与新密码策略，事务内复核后更新 scrypt 哈希并撤销该账号全部会话，成功 204 清 Cookie；并发改密只有一个成功；旧密码、旧会话与旧 Cookie 立即失效）与 AUTH-09 root 密码本机维护命令（`npm run reset:root-password` 仅服务器本机交互/管道输入，二次确认新密码，事务中更新 root 哈希并撤销 root 全部会话；不提供 HTTP 后门）与 AUTH-10 前端认证引导（`web/src/api/client.ts` 统一同源 fetch/错误与任意 401 清状态；`AuthProvider` 串行读取 setup status→`/api/auth/me`，加载完成前不挂受保护内容；`AuthRoutes` 未初始化→`/setup`、已初始化未登录→`/login`、已登录→`/library`，刷新保持、退出与任意 401 回登录；占位资料库显示当前管理员/角色与退出按钮；真实 Playwright 浏览器冒烟 11 项通过且 375px 无横向溢出）已完成；另已提前落地 SEC-01 全局写请求同源/Origin 校验（所有写请求在 Cookie/JSON 解析前校验，缺失或跨站 403 且不开放宽松 CORS；Vite 代理保留 Host，开发与生产都通过冒烟）。这些模块已接入 API 门禁，目前业务路由有公开只读 `GET /api/setup/status`、公开 `POST /api/setup/init`、公开 `POST /api/auth/login`，以及需登录的 `GET /api/auth/me`、`POST /api/auth/logout` 与 `PATCH /api/auth/password`；管理员管理、上传等其余接口尚未实现。具体见 [交接文档.md](./交接文档.md)。
+- 两种运行模式已做真实进程冒烟：`npm run dev` 同开 `127.0.0.1:8787` API 与 `127.0.0.1:5173` Vite，Vite 入口页面与经代理的受保护 `/api` 未登录 401 JSON 正常，任一子进程失败时另一个会随之停止；构建后 `npm start` 只开一个 `node dist/server.js` 进程监听 `127.0.0.1:8787`，页面、哈希资源、深链均正常，`/api` 未认证请求按默认门禁返回 401、公开初始化状态接口返回 200 JSON；同源空 `POST /api/setup/init` 会到达路由并返回 400 校验错误，同源空 `POST /api/auth/login` 返回 400 `INVALID_LOGIN_INPUT`、未知用户返回 401 `INVALID_CREDENTIALS`；缺失或跨站 Origin 的写请求仍先 403。同源/Origin 冒烟也通过：经 Vite 代理与生产单服务的同源写请求可到达认证门禁，缺失或跨站 Origin 均先 403 且无 CORS 允许头。两者都会先执行启动前检查；后端优雅退出已接入，但业务路由目前只有初始化状态、root 首次初始化、登录、当前用户、退出与修改自己的密码接口，前端已有认证引导、三角色路由守卫与中文占位页面（初始化和登录表单、资料库业务尚未实现），管理员管理、上传等其余业务功能尚未实现，仓库目前**还不是可运行的完整应用**。
+- 根 `package.json` 已声明全部目标脚本；目前 `npm install`、`npm run dev`、`npm run build`、`npm start`、`npm test`（服务端 129 项）与 AUTH-10 的 `.runtime` Playwright 真实浏览器冒烟已验证；`npm run typecheck`、`npm run db:migrate`、`npm run reset:root-password` 已验证；`@playwright/test@1.51.1` 已作为 `web` devDependency 安装，但 `test:e2e` 仍需接入配置和用例后才能验证，因此 `BASE-02` 尚未勾选；`BASE-GATE` 已通过（开发代理与生产单服务页面冒烟等证据见 [交接文档.md](./交接文档.md)）。本机便携 MySQL 3307 与唤醒进程说明见 [交接文档.md](./交接文档.md)。
 - [需求文档 v0.5](./需求文档-v0.5.md) 是当前产品与技术基线；[开发TODO.md](./开发TODO.md) 是唯一执行清单，已勾选的任务均有验证证据。
 
 ## 第一版要做什么
@@ -50,7 +50,7 @@ MediaLattice 把视频、图片、音频、PDF、Word、Excel 和文本等文件
 
 ## 仓库结构（工程底座已落地，业务实现进行中）
 
-下面是当前约定结构；已落地工程配置、统一开发入口、服务端配置层、Express 5 HTTP 骨架（统一错误、基础安全头、请求日志、监听入口）、启动前检查（目录、MySQL 与迁移）、优雅退出、生产静态托管与 SPA 回退、Vite/React 占位入口与代理配置、数据库连接池/迁移器/事务/错误映射、初始迁移 SQL 与对应测试。认证业务接口、上传及前端业务源码仍待实现（详见 [交接文档.md](./交接文档.md)）：
+下面是当前约定结构；已落地工程配置、统一开发入口、服务端配置层、Express 5 HTTP 骨架（统一错误、基础安全头、请求日志、监听入口）、启动前检查（目录、MySQL 与迁移）、优雅退出、生产静态托管与 SPA 回退、Vite/React 入口、前端认证引导与占位页面及代理配置、数据库连接池/迁移器/事务/错误映射、初始迁移 SQL 与对应测试。认证业务接口只完成到当前 AUTH-10 范围，初始化和登录表单、上传等其余前端业务源码仍待实现（详见 [交接文档.md](./交接文档.md)）：
 
 ```text
 MediaLattice/
@@ -79,22 +79,23 @@ MediaLattice/
 │   │   ├── services/          # [部分已落地] password.ts、session.ts/session-cookie.ts、setup.ts、login.ts/login-rate-limit.ts、password-change.ts：密码哈希策略、数据库会话、Cookie、初始化、登录限流、当前用户与修改自己的密码；其余业务规则与上传状态机待补
 │   │   └── utils/             # [目录已建] 哈希、文件指纹、MIME、文件名与校验工具
 │   └── tests/                 # [已落地 129 项] 配置、数据库、应用骨架、静态托管、启动前检查、优雅退出、密码哈希、会话与 Cookie、同源/Origin 校验、认证与角色守卫、初始化状态、root 首次初始化、登录/失败限流、退出/当前用户、修改自己的密码与 root 密码本机重置测试；helpers/ 提供独立测试库与临时 DATA_DIR
-├── web/                       # [已落地占位页] React + Vite + TypeScript
+├── web/                       # [部分已落地：认证引导与占位页面] React + Vite + TypeScript
+│   ├── package.json           # [已落地] 依赖与脚本；devDependency @playwright/test@1.51.1（AUTH-10 冒烟）
 │   ├── index.html             # [已落地] Vite 页面入口与 #root 挂载点
 │   ├── vite.config.ts         # [已落地] React 插件；/api 代理到与 Express 相同的 PORT 并保留 Host；server.cors:false；构建到 web/dist
 │   └── src/
-│       ├── main.tsx           # [已落地] React 占位入口
-│       ├── App.tsx            # [已落地] 中文占位页
-│       ├── api/               # [目录已建] API 客户端与共享类型
+│       ├── main.tsx           # [已落地] React 入口
+│       ├── App.tsx            # [已落地] BrowserRouter + AuthProvider + AuthRoutes
+│       ├── api/               # [部分已落地] client.ts（同源 fetch/统一错误/401 通知）、auth.ts（setup status/me/logout）
 │       ├── components/        # [目录已建] 跨功能复用的界面组件
 │       ├── features/          # [目录已建] 按业务域组织的界面与交互
 │       │   ├── admins/        # [目录已建] 账号管理（仅 root）
-│       │   ├── auth/          # [目录已建] root 初始化、登录与会话
+│       │   ├── auth/          # [部分已落地] AuthProvider.tsx、AuthRoutes.tsx：启动引导/401 失效/三角色路由守卫
 │       │   ├── library/       # [目录已建] 资料库浏览、搜索、筛选与归档编辑
 │       │   ├── preview/       # [目录已建] 各格式只读预览
 │       │   └── uploads/       # [目录已建] 上传队列、进度与断点续传
-│       ├── pages/             # [目录已建] 路由级页面
-│       └── styles/            # [目录已建] CSS 变量、全局与响应式样式
+│       ├── pages/             # [部分已落地] SetupPage/LoginPage/LibraryPage 中文占位页（初始化和登录表单待 AUTH-11）
+│       └── styles/            # [部分已落地] global.css：认证加载/错误页、资料库头部与 375px 响应式样式
 ├── tests/
 │   └── e2e/                   # [目录已建] Playwright 浏览器核心流程测试
 └── data/                      # [运行时生成，当前未创建，不提交] 只放文件内容
@@ -106,7 +107,7 @@ MediaLattice/
 
 - 空目录使用 `.gitkeep` 占位，便于 Git 跟踪目录；写入真实文件后可以删除该目录的 `.gitkeep`。这些占位文件不是源码，也不代表相应功能已实现。
 - `server/src/` 下的子目录表示职责边界，`web/src/features/` 按业务域组织；具体文件名、路由名和组件名在实现对应 TODO 任务时确定。`server/src/config.ts`、`server/src/app.ts`、`server/src/server.ts` 等入口文件以后直接放在 `server/src/` 下。
-- `server/tests/` 已使用 Node.js 内置测试运行器（当前为配置、数据库、应用骨架、静态托管、启动前检查、优雅退出、密码哈希、会话与 Cookie、同源/Origin 校验、认证与角色守卫、初始化状态、root 首次初始化、登录/失败限流、退出/当前用户、修改自己的密码与 root 密码本机重置测试，共 129 项），测试库 `medialattice_test` 单独迁移/清理；`tests/e2e/` 的 Playwright 配置尚未接入。
+- `server/tests/` 已使用 Node.js 内置测试运行器（当前为配置、数据库、应用骨架、静态托管、启动前检查、优雅退出、密码哈希、会话与 Cookie、同源/Origin 校验、认证与角色守卫、初始化状态、root 首次初始化、登录/失败限流、退出/当前用户、修改自己的密码与 root 密码本机重置测试，共 129 项），测试库 `medialattice_test` 单独迁移/清理；`@playwright/test@1.51.1` 已安装并用于 AUTH-10 的 `.runtime/auth10-ui-smoke.mjs` 真实浏览器冒烟（独立测试库 + 临时 `DATA_DIR`，11 项检查通过）；`tests/e2e/` 的 Playwright 配置与用例尚未接入，`npm run test:e2e` 仍不可用。
 - `data/` 不应纳入版本控制；忽略规则已落地。服务成功启动时会在 `DATA_DIR` 下创建 `uploads/` 和 `chunks/`（首次启动前不存在），当前尚未创建任何用户文件。
 - 数据库只存元数据，MySQL 数据目录**不在**仓库的 `data/` 中；原始文件与分块只放在 `DATA_DIR`（默认 `./data`），`uploads/`、`chunks/`、`data/` 绝不作为静态资源暴露。
 - 正式文件名与分块路径只由系统生成的 `storage_key`、`uploadId`、整数索引组成，原始文件名只作为元数据，绝不参与磁盘路径拼接。
@@ -138,7 +139,7 @@ MediaLattice/
 
 ## 本地安装与启动（当前可演示范围）
 
-当前阶段只有空壳页面与 API 骨架，业务功能仍在逐步实现。从一份干净源码在 Windows PowerShell 下启动的步骤如下；Linux/macOS 使用相对应的 shell 命令即可。
+当前阶段前端已有认证引导与中文占位页面、服务端已有认证 API 骨架，初始化/登录表单和资料库等业务功能仍在逐步实现。从一份干净源码在 Windows PowerShell 下启动的步骤如下；Linux/macOS 使用相对应的 shell 命令即可。
 
 ### 1. 准备环境
 
@@ -190,11 +191,11 @@ npm run build
 npm start
 ```
 
-浏览器打开 `http://127.0.0.1:8787/`；这是单进程生产形态，由 Express 同时托管构建后的页面与 API。两种模式都只监听本机回环地址；当前页面为占位页，后续功能会直接替换它。数据库未启动、账号密码错误或迁移不完整时，服务会在监听前给出中文错误并以非零状态退出。
+浏览器打开 `http://127.0.0.1:8787/`；这是单进程生产形态，由 Express 同时托管构建后的页面与 API。两种模式都只监听本机回环地址；当前为认证引导与中文占位页面（初始化和登录表单尚未接入），后续功能会直接替换它。数据库未启动、账号密码错误或迁移不完整时，服务会在监听前给出中文错误并以非零状态退出。
 
 ## 脚本与运行方式（基础脚本部分可用，业务仍在实现中）
 
-截至 2026-12-26，已验证 `npm install`、`npm run dev`、`npm run build`、`npm start`、`npm test`（服务端 129 项）、`npm run typecheck`、`npm run db:migrate`、`npm run reset:root-password`；`test:e2e` 仍需等 Playwright 测试基础接入后才可验证，因此 `BASE-02` 尚未勾选；`BASE-GATE` 已通过。启动前目录/MySQL/迁移检查、优雅退出与全局同源/Origin 校验已接入；当前运行显示占位页和 API 骨架（公开可访问 `GET /api/setup/status`、`POST /api/setup/init` 与 `POST /api/auth/login`；需登录的 `GET /api/auth/me`、`POST /api/auth/logout` 与 `PATCH /api/auth/password`），数据库或迁移有问题时会明确启动失败：
+截至 2026-12-26，已验证 `npm install`、`npm run dev`、`npm run build`、`npm start`、`npm test`（服务端 129 项）、`npm run typecheck`、`npm run db:migrate`、`npm run reset:root-password`；`test:e2e` 仍需等 Playwright 测试基础接入后才可验证，因此 `BASE-02` 尚未勾选；`BASE-GATE` 已通过。启动前目录/MySQL/迁移检查、优雅退出与全局同源/Origin 校验已接入；当前运行显示认证引导、中文占位页面和 API 骨架（公开可访问 `GET /api/setup/status`、`POST /api/setup/init` 与 `POST /api/auth/login`；需登录的 `GET /api/auth/me`、`POST /api/auth/logout` 与 `PATCH /api/auth/password`），数据库或迁移有问题时会明确启动失败：
 
 | 命令 | 目标用途 |
 | --- | --- |
