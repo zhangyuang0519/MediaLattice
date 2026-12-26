@@ -6,7 +6,7 @@
 >
 > 约定：路由名、组件名、依赖库和常量取值是便于落地的建议；需求已经写死的规则（MySQL、分块协议、默认值、支持格式等）不能改。需求没有指定的细节（会话有效期、限流阈值、密码最短长度、标签长度上限等）在实现时定下来，并集中成常量或配置。
 >
-> 当前进度（2026-12-26）：已按用户授权初始化空目录骨架（`server/`、`web/`、`tests/` 下规划的职责子目录，仅 `.gitkeep` 占位），并同步 `README.md`、`AGENTS.md`；**没有编写源码、工程配置、依赖、脚本、迁移或测试**。下列编号任务仍全部未勾选，第一个未完成任务仍是 `BASE-01`；目录骨架不代表 `BASE-01` 或 `BASE-03` 已完成。
+> 当前进度（2026-12-26）：用户已授权开始实现。工程底座中 `BASE-01`、`BASE-03`、`BASE-04`、`BASE-05` 已完成；B 阶段 `DB-01`～`DB-15` 与 `DB-GATE` 已完成并验证（`server/tests/db.test.ts` 17 项 + 配置 10 项，共 27 项通过）。`BASE-02` 仍需等 `BASE-06`～`BASE-10` 接入后逐项验证，下一个未完成任务是 `BASE-06`。实时状态以本文件勾选与 [交接文档.md](./交接文档.md) 为准。
 
 ## 0. 实施顺序与完成定义
 
@@ -46,22 +46,22 @@
 
 目标：先把表、约束、索引和迁移机制定对，再写业务查询。MySQL 是唯一数据源，不引入 ORM，不保留 SQLite 回退。
 
-- [ ] **DB-01 实现版本化迁移器**：在 `server/sql/` 放置按序号命名的迁移 SQL；运行时创建 `schema_migrations` 记录版本、名称、校验值、应用时间；按顺序应用且记录已应用版本。迁移 SQL 自身也要可重复执行（如 `CREATE TABLE IF NOT EXISTS`），因为 MySQL DDL 不是事务性的。
-- [ ] **DB-02 统一 MySQL 连接池**：用 `mysql2` 创建连接池；配置 `timezone: 'Z'`、连接上限、连接等待、错误释放；`DB_SSL=true` 时按 mysql2 的 TLS 选项连接；业务连接池不启用多语句执行，所有业务输入走参数占位符。
-- [ ] **DB-03 实现事务辅助函数**：提供获取连接、`beginTransaction`、提交、回滚和释放；异常路径一定回滚和释放；约定所有时间以 UTC 写入和比较，避免本机时区变化引起会话、上传过期判断错误。
-- [ ] **DB-04 建 `admins` 表**：字段覆盖 `id`、唯一 `username`、`display_name`、`password_hash`、`role`（只允许 `root`/`subadmin`）、`is_active`、`created_at`、`last_login_at`；用唯一约束或等效机制保证系统中最多只有一个 root 记录，不能靠应用层“先查再插”单独保证。
-- [ ] **DB-05 建 `sessions` 表**：字段覆盖 `id`、`admin_id`、唯一 `token_hash`、`expires_at`、`created_at`、`last_seen_at`；`admin_id` 关联 `admins` 并在删除账号时级联删除会话；按账号和过期时间建索引。只存令牌哈希，不存原始令牌。
-- [ ] **DB-06 建 `folders` 表**：字段覆盖 `id`、唯一 `name`、`created_by`、`created_at`；删除创建者不删除目录，`created_by` 可置空；目录名和保留名称的校验放在服务层和必要的数据库约束中。
-- [ ] **DB-07 建 `files` 表**：字段覆盖需求 4.4 的完整列表，另加可筛选的系统类型字段或等效索引方案；`storage_key` 系统生成且唯一；`size` 用无符号大整数；`folder_id` 外键在目录删除时置空；`uploader_id` 在账号删除时置空；`uploader_name` 非空并保留上传时显示名快照；`uploaded_at` 必填。
-- [ ] **DB-08 建 `tags`、`file_tags` 表**：标签名唯一；`file_tags` 用 `(file_id, tag_id)` 联合主键，两个外键分别在文件或标签删除时清理关联；不要在删除文件时误删仍被其他文件使用的标签（或按清理策略安全回收无引用标签）。
-- [ ] **DB-09 建 `upload_sessions` 表**：覆盖 `id`、`admin_id`、`fingerprint`、`original_name`、`mime_type`、`declared_size`、`chunk_size`、`total_chunks`、`status`、时间字段、`expires_at`、`completed_file_id`；另存可选的上传批次归档信息（目录、标签、描述），字段/JSON 形式自定但要可恢复；`completed_file_id` 外键指向 `files`。
-- [ ] **DB-10 建 `upload_parts` 表**：覆盖 `(upload_id, part_index)` 主键、`size`、`sha256`、`received_at`；`upload_id` 外键删除上传会话时级联删除分块记录；校验 `part_index >= 0`、大小和摘要长度合法。上传会话保留 `chunk_size` 快照，之后修改全局分块配置不影响旧会话。
-- [ ] **DB-11 为上传会话增加并发约束**：同一管理员 + 相同指纹 + 尚未完成且未过期的会话必须唯一匹配；用数据库唯一约束（例如按状态生成的唯一键）或等效的可靠机制，防止并发初始化产生两条 pending；过期状态和新会话创建不会卡在旧唯一键上。
-- [ ] **DB-12 明确完成与删除的外键语义**：同一上传只生成一个 `files` 记录；已完成上传会话要保留足够久以支持重复 `complete` 返回同一个结果；文件被永久删除后，旧会话不能再让迟到的 `complete` 重建文件。建议 `completed_file_id` 随文件删除级联删除已完成会话，并将“删除后迟到 complete 返回 404/410”的预期写进测试。
-- [ ] **DB-13 补全常用查询索引**：按会话令牌哈希查管理员；按 `upload_sessions(admin_id, status, expires_at)` 列待续传；按 `upload_parts(upload_id, part_index)`；按文件 `uploaded_at`、`category`、`folder_id`、`uploader_id`；标签名和 `file_tags` 双向查询；不要为每个请求临时建索引或一次读全表。
-- [ ] **DB-14 保证空库和重复迁移正确**：`npm run db:migrate` 连续执行两次结果一致；迁移缺失或校验值不一致时启动失败；数据库地址、端口、库名、账号或密码错误时要能区分并清晰报错，不打印密码。
-- [ ] **DB-15 写数据模型验证**：检查实际 MySQL 中所有表是 InnoDB、字符集 utf8mb4；外键确为预期动作；空库无任何预置管理员、默认密码、示例文件；测试库与开发库隔离。
-- [ ] **DB-GATE 门禁**：空库迁移通过；重复迁移通过；删除一条目录后文件保留且 `folder_id` 为空；删除上传会话后分块行消失；删除管理员后文件和上传人快照保留，未完成会话的数据库记录被清理。
+- [x] **DB-01 实现版本化迁移器**：在 `server/sql/` 放置按序号命名的迁移 SQL；运行时创建 `schema_migrations` 记录版本、名称、校验值、应用时间；按顺序应用且记录已应用版本。迁移 SQL 自身也要可重复执行（如 `CREATE TABLE IF NOT EXISTS`），因为 MySQL DDL 不是事务性的。（2026-12-26 完成；`server/src/db/migrate.ts`，`db.test.ts` 覆盖空库应用、重复应用、SQL 重复执行、校验值篡改、未知版本与缺表）
+- [x] **DB-02 统一 MySQL 连接池**：用 `mysql2` 创建连接池；配置 `timezone: 'Z'`、连接上限、连接等待、错误释放；`DB_SSL=true` 时按 mysql2 的 TLS 选项连接；业务连接池不启用多语句执行，所有业务输入走参数占位符。（2026-12-26 完成；`server/src/db/pool.ts`，`db.test.ts` 覆盖 UTC 会话、参数占位符、拒绝多语句）
+- [x] **DB-03 实现事务辅助函数**：提供获取连接、`beginTransaction`、提交、回滚和释放；异常路径一定回滚和释放；约定所有时间以 UTC 写入和比较，避免本机时区变化引起会话、上传过期判断错误。（2026-12-26 完成；`server/src/db/transaction.ts`，`db.test.ts` 覆盖提交、回滚与会话 UTC）
+- [x] **DB-04 建 `admins` 表**：字段覆盖 `id`、唯一 `username`、`display_name`、`password_hash`、`role`（只允许 `root`/`subadmin`）、`is_active`、`created_at`、`last_login_at`；用唯一约束或等效机制保证系统中最多只有一个 root 记录，不能靠应用层“先查再插”单独保证。（2026-12-26 完成；`001_initial_schema.sql`，`db.test.ts` 覆盖唯一 root、root 固定用户名与唯一 username）
+- [x] **DB-05 建 `sessions` 表**：字段覆盖 `id`、`admin_id`、唯一 `token_hash`、`expires_at`、`created_at`、`last_seen_at`；`admin_id` 关联 `admins` 并在删除账号时级联删除会话；按账号和过期时间建索引。只存令牌哈希，不存原始令牌。（2026-12-26 完成；`db.test.ts` 覆盖外键级联与索引）
+- [x] **DB-06 建 `folders` 表**：字段覆盖 `id`、唯一 `name`、`created_by`、`created_at`；删除创建者不删除目录，`created_by` 可置空；目录名和保留名称的校验放在服务层和必要的数据库约束中。（2026-12-26 完成；数据库唯一/非空约束与外键置空已测；保留名称由服务层在 E 阶段实现）
+- [x] **DB-07 建 `files` 表**：字段覆盖需求 4.4 的完整列表，另加可筛选的系统类型字段或等效索引方案；`storage_key` 系统生成且唯一；`size` 用无符号大整数；`folder_id` 外键在目录删除时置空；`uploader_id` 在账号删除时置空；`uploader_name` 非空并保留上传时显示名快照；`uploaded_at` 必填。（2026-12-26 完成；`db.test.ts` 覆盖唯一 storage_key、CHECK、目录/上传人外键动作与快照保留）
+- [x] **DB-08 建 `tags`、`file_tags` 表**：标签名唯一；`file_tags` 用 `(file_id, tag_id)` 联合主键，两个外键分别在文件或标签删除时清理关联；不要在删除文件时误删仍被其他文件使用的标签（或按清理策略安全回收无引用标签）。（2026-12-26 完成；`db.test.ts` 覆盖标签唯一、联合主键、删除文件/标签时只清理关联）
+- [x] **DB-09 建 `upload_sessions` 表**：覆盖 `id`、`admin_id`、`fingerprint`、`original_name`、`mime_type`、`declared_size`、`chunk_size`、`total_chunks`、`status`、时间字段、`expires_at`、`completed_file_id`；另存可选的上传批次归档信息（目录、标签、描述），字段/JSON 形式自定但要可恢复；`completed_file_id` 外键指向 `files`。（2026-12-26 完成；归档信息为 `archive_title`/`archive_description`/`archive_folder_id`/`archive_tags` JSON）
+- [x] **DB-10 建 `upload_parts` 表**：覆盖 `(upload_id, part_index)` 主键、`size`、`sha256`、`received_at`；`upload_id` 外键删除上传会话时级联删除分块记录；校验 `part_index >= 0`、大小和摘要长度合法。上传会话保留 `chunk_size` 快照，之后修改全局分块配置不影响旧会话。（2026-12-26 完成；`db.test.ts` 覆盖主键重复、size/sha 约束、负数索引拒绝与会话删除级联）
+- [x] **DB-11 为上传会话增加并发约束**：同一管理员 + 相同指纹 + 尚未完成且未过期的会话必须唯一匹配；用数据库唯一约束（例如按状态生成的唯一键）或等效的可靠机制，防止并发初始化产生两条 pending；过期状态和新会话创建不会卡在旧唯一键上。（2026-12-26 完成；生成列 `pending_guard` + `(admin_id, fingerprint, pending_guard)` 唯一键，`db.test.ts` 覆盖 pending 冲突与 cancelled/expired 后可重建；服务层须先将过期 pending 标记 expired）
+- [x] **DB-12 明确完成与删除的外键语义**：同一上传只生成一个 `files` 记录；已完成上传会话要保留足够久以支持重复 `complete` 返回同一个结果；文件被永久删除后，旧会话不能再让迟到的 `complete` 重建文件。建议 `completed_file_id` 随文件删除级联删除已完成会话，并将“删除后迟到 complete 返回 404/410”的预期写进测试。（2026-12-26 数据库层完成：`completed_file_id` 唯一 + `ON DELETE CASCADE`；`db.test.ts` 验证重复完成链接拒绝、文件删除后会话级联、迟到更新 0 行；HTTP 迟到 complete 的 404/410 由 US 集成测试补证）
+- [x] **DB-13 补全常用查询索引**：按会话令牌哈希查管理员；按 `upload_sessions(admin_id, status, expires_at)` 列待续传；按 `upload_parts(upload_id, part_index)`；按文件 `uploaded_at`、`category`、`folder_id`、`uploader_id`；标签名和 `file_tags` 双向查询；不要为每个请求临时建索引或一次读全表。（2026-12-26 完成；`db.test.ts` 断言 `information_schema.statistics` 中索引名、唯一性、列顺序）
+- [x] **DB-14 保证空库和重复迁移正确**：`npm run db:migrate` 连续执行两次结果一致；迁移缺失或校验值不一致时启动失败；数据库地址、端口、库名、账号或密码错误时要能区分并清晰报错，不打印密码。（2026-12-26 完成；真实 CLI 连续两次：先应用 1 后跳过 1；`db.test.ts` 覆盖缺失/篡改/未知迁移与安全错误信息映射）
+- [x] **DB-15 写数据模型验证**：检查实际 MySQL 中所有表是 InnoDB、字符集 utf8mb4；外键确为预期动作；空库无任何预置管理员、默认密码、示例文件；测试库与开发库隔离。（2026-12-26 完成；`db.test.ts` 验证 9 张表引擎/排序规则、18 个关键索引、空库零业务数据；测试库名必须 `_test` 后缀并清空）
+- [x] **DB-GATE 门禁**：空库迁移通过；重复迁移通过；删除一条目录后文件保留且 `folder_id` 为空；删除上传会话后分块行消失；删除管理员后文件和上传人快照保留，未完成会话的数据库记录被清理。（2026-12-26 通过；证据见 `server/tests/db.test.ts` 的迁移幂等、目录外键、上传分块级联与管理员删除场景，`npm.cmd --workspace server test` 27 项全通过）
 
 ---
 
