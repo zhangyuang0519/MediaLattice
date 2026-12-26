@@ -6,7 +6,7 @@
 >
 > 约定：路由名、组件名、依赖库和常量取值是便于落地的建议；需求已经写死的规则（MySQL、分块协议、默认值、支持格式等）不能改。需求没有指定的细节（会话有效期、限流阈值、密码最短长度、标签长度上限等）在实现时定下来，并集中成常量或配置。
 >
-> 当前进度（2026-12-26）：用户已授权开始实现。工程底座中 `BASE-01`、`BASE-03`～`BASE-10` 与 `BASE-GATE` 已完成验证；B 阶段 `DB-01`～`DB-15` 与 `DB-GATE` 已完成并验证（`server/tests/db.test.ts` 18 项 + 配置 10 项 + 应用骨架 9 项 + 静态托管 5 项 + 启动前检查 8 项 + 优雅退出 7 项，共 57 项通过；`npm run typecheck`、`npm run build` 通过）。`BASE-02` 还需在 `test:e2e` 与 `reset:root-password` 对应模块接入后逐项验证；下一步进入 C 阶段（初始化、登录、会话，同时接入 CSRF/Origin）。实时状态以本文件勾选与 [交接文档.md](./交接文档.md) 为准。
+> 当前进度（2026-12-26）：用户已授权开始实现。工程底座中 `BASE-01`、`BASE-03`～`BASE-10` 与 `BASE-GATE` 已完成验证；B 阶段 `DB-01`～`DB-15` 与 `DB-GATE` 已完成并验证（`server/tests/db.test.ts` 18 项 + 配置 10 项 + 应用骨架 9 项 + 静态托管 5 项 + 启动前检查 8 项 + 优雅退出 7 项 + 密码模块 6 项，共 63 项通过；`npm run typecheck`、`npm run build` 通过）。`BASE-02` 还需在 `test:e2e` 与 `reset:root-password` 对应模块接入后逐项验证；C 阶段已开始，AUTH-01 密码哈希与策略模块已验证，下一步 AUTH-02（会话服务与 Cookie，随后接入 CSRF/Origin）。实时状态以本文件勾选与 [交接文档.md](./交接文档.md) 为准。
 
 ## 0. 实施顺序与完成定义
 
@@ -69,7 +69,7 @@
 
 建议接口：`GET /api/setup/status`、`POST /api/setup/init`、`POST /api/auth/login`、`POST /api/auth/logout`、`GET /api/auth/me`、`PATCH /api/auth/password`。路由名可以调整，但权限和语义必须一致。
 
-- [ ] **AUTH-01 实现密码哈希模块**：使用 Node.js `crypto.scrypt` 和每个密码独立随机盐，使用 `timingSafeEqual` 校验；保存算法参数、盐和派生值的自描述格式；所有哈希/校验异步执行，不保存、不返回、不记录明文密码。实现密码策略校验（建议最少 8 个字符并设合理上限，集中成常量）。
+- [x] **AUTH-01 实现密码哈希模块**：使用 Node.js `crypto.scrypt` 和每个密码独立随机盐，使用 `timingSafeEqual` 校验；保存算法参数、盐和派生值的自描述格式；所有哈希/校验异步执行，不保存、不返回、不记录明文密码。实现密码策略校验（建议最少 8 个字符并设合理上限，集中成常量）。（2026-12-26 完成；`server/src/services/password.ts` 导出 8–128 Unicode 码点的 `PASSWORD_POLICY`、`SCRYPT_PARAMETERS`（N=32768/r=8/p=1/keyLen=64/盐 16 字节/maxmem 64 MiB）、`PasswordPolicyError`、`validatePasswordPolicy` 与异步 `hashPassword`/`verifyPassword`；格式 `scrypt$N=32768,r=8,p=1,keyLen=64$<salt base64url>$<派生值 base64url>`，每次独立随机盐，验证使用 `timingSafeEqual`，损坏或参数不符的存储哈希返回 false，策略错误不回显密码。`server/tests/password.test.ts` 6 项覆盖策略边界与 Unicode、独立盐与自描述格式、独立生成的固定向量、错误/空白差异密码、损坏哈希、策略拒绝与并行哈希；全服务端 63 项通过、`npm run typecheck` 与 `npm run build` 通过。尚未接入初始化/登录 HTTP 接口。）
 - [ ] **AUTH-02 实现会话服务和 Cookie**：登录时生成高熵随机会话令牌，只把令牌哈希写入 `sessions`，原始令牌只放到 HttpOnly Cookie；设置 `SameSite=Lax`、`Path=/`、按 `COOKIE_SECURE` 设置 Secure；会话有效期先集中定为常量（建议 7 天），`last_seen_at` 可按节流更新；过期会话不能通过认证并定期清理。浏览器不在 localStorage/sessionStorage 保存登录凭据。
 - [ ] **AUTH-03 实现认证中间件和角色守卫**：每次请求从 Cookie 找未过期会话，并关联当前仍存在且 `is_active=1` 的管理员；提供“必须登录”“必须 root”守卫；会话失效、账号停用、被删除统一返回 401，子管理员调用 root 接口返回 403；所有 `/api/files`、`/api/folders`、`/api/uploads`、`/api/admins` 等业务接口都挂守卫，公开接口白名单明确。
 - [ ] **AUTH-04 实现初始化状态接口**：未初始化时只返回“需要初始化”，不能泄露数据库或配置细节；已初始化后不能再初始化。前端根据它选择初始化页或登录页。
