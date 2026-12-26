@@ -15,7 +15,16 @@ import {
   createLoginRateLimiter,
   type LoginRateLimiterOptions,
 } from "../services/login-rate-limit.js";
-import { PASSWORD_POLICY } from "../services/password.js";
+import {
+  PASSWORD_POLICY,
+  PasswordPolicyError,
+  validatePasswordPolicy,
+} from "../services/password.js";
+import {
+  changeOwnPassword,
+  CurrentPasswordIncorrectError,
+  PasswordChangeAccountUnavailableError,
+} from "../services/password-change.js";
 import { clearSessionCookie, setSessionCookie } from "../services/session-cookie.js";
 import { deleteSessionById } from "../services/session.js";
 
@@ -25,6 +34,12 @@ export const INVALID_LOGIN_INPUT_CODE = "INVALID_LOGIN_INPUT";
 export const INVALID_LOGIN_INPUT_MESSAGE = "请输入有效的用户名和密码";
 export const LOGIN_RATE_LIMITED_CODE = "LOGIN_RATE_LIMITED";
 export const LOGIN_RATE_LIMITED_MESSAGE = "登录失败次数过多，请稍后再试";
+export const CURRENT_PASSWORD_REQUIRED_CODE = "CURRENT_PASSWORD_REQUIRED";
+export const CURRENT_PASSWORD_REQUIRED_MESSAGE = "请输入当前密码";
+export const CURRENT_PASSWORD_INCORRECT_CODE = "CURRENT_PASSWORD_INCORRECT";
+export const CURRENT_PASSWORD_INCORRECT_MESSAGE = "当前密码不正确";
+export const PASSWORD_MISMATCH_CODE = "PASSWORD_MISMATCH";
+export const PASSWORD_MISMATCH_MESSAGE = "两次输入的新密码不一致";
 
 export interface AuthRouterOptions {
   /** 由 `COOKIE_SECURE` 决定登录会话 Cookie 的 Secure 属性；默认 false。 */
@@ -38,6 +53,11 @@ export interface AuthRouterOptions {
 interface ParsedLoginInput {
   readonly username: string;
   readonly password: string;
+}
+
+interface ParsedPasswordChangeInput {
+  readonly currentPassword: string;
+  readonly newPassword: string;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -69,6 +89,33 @@ function parseLoginInput(body: unknown): ParsedLoginInput {
 
 function invalidCredentialsError(): AppError {
   return new AppError(401, INVALID_CREDENTIALS_CODE, INVALID_CREDENTIALS_MESSAGE);
+}
+
+function currentPasswordIncorrectError(): AppError {
+  return new AppError(400, CURRENT_PASSWORD_INCORRECT_CODE, CURRENT_PASSWORD_INCORRECT_MESSAGE);
+}
+
+/** 改密输入校验都在写库和 scrypt 之前完成；密码本身不 trim、不规范化。 */
+function parsePasswordChangeInput(body: unknown): ParsedPasswordChangeInput {
+  if (!isRecord(body)) {
+    throw new AppError(400, "INVALID_BODY", "请求体必须是 JSON 对象");
+  }
+  const { currentPassword, newPassword, confirmPassword } = body;
+  if (typeof currentPassword !== "string" || currentPassword.length === 0) {
+    throw new AppError(400, CURRENT_PASSWORD_REQUIRED_CODE, CURRENT_PASSWORD_REQUIRED_MESSAGE);
+  }
+  if (Array.from(currentPassword).length > PASSWORD_POLICY.MAX_CHARACTERS) {
+    // 合法密码从未超过该上限，无需对超长输入执行 scrypt。
+    throw currentPasswordIncorrectError();
+  }
+  if (typeof newPassword !== "string") {
+    throw new AppError(400, "PASSWORD_REQUIRED", "请输入新密码");
+  }
+  validatePasswordPolicy(newPassword);
+  if (typeof confirmPassword !== "string" || confirmPassword !== newPassword) {
+    throw new AppError(400, PASSWORD_MISMATCH_CODE, PASSWORD_MISMATCH_MESSAGE);
+  }
+  return { currentPassword, newPassword };
 }
 
 /**
@@ -144,6 +191,37 @@ export function createAuthRouter(store: LoginStore, options: AuthRouterOptions =
       clearSessionCookie(res, cookieSecure);
       res.status(204).end();
     } catch (error) {
+      next(error);
+    }
+  });
+
+  /**
+   * 任何已登录管理员修改自己的密码：先验证当前密码，再在事务中更新哈希并撤销
+   * 该账号的全部会话。成功返回 204 并清除当前 Cookie，后续必须重新登录。
+   */
+  router.patch("/auth/password", requireAuth, async (req, res, next) => {
+    try {
+      const auth = req.auth;
+      if (!auth) {
+        throw new AppError(401, AUTHENTICATED_REQUIRED_CODE, AUTHENTICATED_REQUIRED_MESSAGE);
+      }
+      const input = parsePasswordChangeInput(req.body);
+      await changeOwnPassword(store, auth.admin.id, input.currentPassword, input.newPassword);
+      clearSessionCookie(res, cookieSecure);
+      res.status(204).end();
+    } catch (error) {
+      if (error instanceof PasswordPolicyError) {
+        next(new AppError(400, error.code, error.message));
+        return;
+      }
+      if (error instanceof CurrentPasswordIncorrectError) {
+        next(currentPasswordIncorrectError());
+        return;
+      }
+      if (error instanceof PasswordChangeAccountUnavailableError) {
+        next(new AppError(401, AUTHENTICATED_REQUIRED_CODE, AUTHENTICATED_REQUIRED_MESSAGE));
+        return;
+      }
       next(error);
     }
   });
