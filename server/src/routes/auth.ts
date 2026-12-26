@@ -1,6 +1,11 @@
 import { Router, type Request } from "express";
 import { AppError } from "../middleware/errors.js";
 import {
+  AUTHENTICATED_REQUIRED_CODE,
+  AUTHENTICATED_REQUIRED_MESSAGE,
+  createAuthGuards,
+} from "../middleware/auth.js";
+import {
   authenticateAdmin,
   LOGIN_USERNAME_MAX_CHARACTERS,
   type LoginStore,
@@ -11,7 +16,8 @@ import {
   type LoginRateLimiterOptions,
 } from "../services/login-rate-limit.js";
 import { PASSWORD_POLICY } from "../services/password.js";
-import { setSessionCookie } from "../services/session-cookie.js";
+import { clearSessionCookie, setSessionCookie } from "../services/session-cookie.js";
+import { deleteSessionById } from "../services/session.js";
 
 export const INVALID_CREDENTIALS_CODE = "INVALID_CREDENTIALS";
 export const INVALID_CREDENTIALS_MESSAGE = "用户名或密码错误";
@@ -74,6 +80,7 @@ export function createAuthRouter(store: LoginStore, options: AuthRouterOptions =
   const router = Router();
   const cookieSecure = options.cookieSecure ?? false;
   const now = options.now ?? (() => new Date());
+  const { requireAuth } = createAuthGuards({ store, now });
   const limiter = createLoginRateLimiter({
     ...(options.loginRateLimit ?? {}),
     now,
@@ -101,6 +108,41 @@ export function createAuthRouter(store: LoginStore, options: AuthRouterOptions =
       limiter.reset(rateLimitKey);
       setSessionCookie(res, result.session.token, cookieSecure);
       res.json({ admin: result.admin });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  /** 只返回前端需要的最小管理员资料；不包含密码哈希、会话 ID、令牌或过期信息。 */
+  router.get("/auth/me", requireAuth, (req, res, next) => {
+    const auth = req.auth;
+    if (!auth) {
+      next(new AppError(401, AUTHENTICATED_REQUIRED_CODE, AUTHENTICATED_REQUIRED_MESSAGE));
+      return;
+    }
+    res.json({
+      admin: {
+        id: auth.admin.id,
+        username: auth.admin.username,
+        displayName: auth.admin.displayName,
+        role: auth.admin.role,
+      },
+    });
+  });
+
+  /**
+   * 退出当前会话：先删除数据库记录，再让浏览器丢弃 Cookie。只撤销当前会话，
+   * 不影响同一管理员在其他设备上的会话；即使记录已被并发退出删除也会清除 Cookie。
+   */
+  router.post("/auth/logout", requireAuth, async (req, res, next) => {
+    try {
+      const auth = req.auth;
+      if (!auth) {
+        throw new AppError(401, AUTHENTICATED_REQUIRED_CODE, AUTHENTICATED_REQUIRED_MESSAGE);
+      }
+      await deleteSessionById(store, auth.sessionId);
+      clearSessionCookie(res, cookieSecure);
+      res.status(204).end();
     } catch (error) {
       next(error);
     }

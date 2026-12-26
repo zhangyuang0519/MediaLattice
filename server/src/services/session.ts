@@ -198,6 +198,18 @@ export async function deleteSessionByToken(store: SessionStore, token: string): 
   return result.affectedRows > 0;
 }
 
+/** 按数据库主键删除当前会话（退出登录）；会话已不存在时返回 false，不抛出。 */
+export async function deleteSessionById(store: SessionStore, sessionId: number): Promise<boolean> {
+  if (!Number.isSafeInteger(sessionId) || sessionId <= 0) {
+    throw new RangeError("会话 ID 必须是正整数");
+  }
+  const [result] = await store.execute<ResultSetHeader>(
+    "DELETE FROM sessions WHERE id = ?",
+    [sessionId],
+  );
+  return result.affectedRows > 0;
+}
+
 /** 撤销某管理员的全部会话（用于停用、改密、重置密码等），返回删除数量。 */
 export async function deleteSessionsForAdmin(store: SessionStore, adminId: number): Promise<number> {
   assertAdminId(adminId);
