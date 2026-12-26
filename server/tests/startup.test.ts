@@ -129,7 +129,8 @@ test("BASE-09: 启动顺序固定为目录 → 建池 → 校验迁移 → 监�
         assert.equal(pool, fakePool);
         calls.push("verifyMigrations");
       },
-      startHttpServer: async () => {
+      startHttpServer: async (_config, pool: Pool) => {
+        assert.equal(pool, fakePool);
         calls.push("listen");
         return fakeServer;
       },
@@ -280,9 +281,13 @@ test("BASE-09: 真实目录 + 测试 MySQL 的完整启动后监听可用，缺�
     }
     const address = running.server.address();
     assert.ok(address && typeof address === "object");
+    // 生产入口默认启用 `/api` 访问门禁：未登录访问未知 API 也必须先被认证拦截。
     const response = await fetch(`http://127.0.0.1:${address.port}/api/not-there`);
-    assert.equal(response.status, 404);
-    assert.equal((await response.json() as { error: { code: string } }).error.code, "NOT_FOUND");
+    assert.equal(response.status, 401);
+    assert.equal(
+      (await response.json() as { error: { code: string } }).error.code,
+      "UNAUTHENTICATED",
+    );
   } finally {
     await closeServer(running.server);
     await running.pool.end();

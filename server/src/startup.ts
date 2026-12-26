@@ -34,7 +34,7 @@ export interface StartApplicationOptions {
   prepareDataDirectories?: (dataDir: string) => Promise<void>;
   createPool?: (db: DatabaseConfig) => Pool;
   verifyMigrations?: (pool: Pool) => Promise<unknown>;
-  startHttpServer?: (config: AppConfig) => Promise<Server>;
+  startHttpServer?: (config: AppConfig, pool: Pool) => Promise<Server>;
 }
 
 async function closePoolQuietly(pool: Pool): Promise<void> {
@@ -90,7 +90,7 @@ export async function startApplication(
   const pool = await openDatabase(config, createPool, verifyMigrations);
 
   try {
-    const server = await listen(config);
+    const server = await listen(config, pool);
     return { server, pool };
   } catch (error) {
     await closePoolQuietly(pool);

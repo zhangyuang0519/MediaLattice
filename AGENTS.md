@@ -6,7 +6,7 @@
 
 - **项目**：MediaLattice —— 从浏览器打开、由自己掌控的媒体与文档归档系统。把视频、图片、音频、PDF、Word、Excel、文本等文件集中上传，支持一级目录/标签/描述归档、在线只读预览、下载原文件、二次确认后永久删除，以及 root 与子管理员权限管理。
 - **当前阶段**：本地跑通、可完整演示的轻量第一版；云服务器公网部署是后续目标，本轮不实施。
-- **仓库现状（2026-12-26 后持续更新）**：用户已授权开始逐步实现全部 TODO。工程底座 `BASE-01/03/04/05/06/07/08/09/10` 与 `BASE-GATE` 已完成并验证（`BASE-06` 为 Express 5 HTTP 骨架、统一错误/安全头/请求日志；`BASE-07` 接入 Vite/React 构建、Express 生产静态托管、SPA 回退与 `/api` JSON 404；`BASE-08` 已通过 `scripts/dev.mjs` 同时拉起 API 与 Vite，并验证构建后 `npm start` 单进程托管；`BASE-09` 在监听前安全准备 `DATA_DIR/uploads`、`chunks`、连接 MySQL 并断言迁移完整，失败中文报错并非零退出；`BASE-10` 已接入 SIGINT/SIGTERM 优雅退出，停止接收新请求、排空在途请求、停止注入的后台任务并关闭连接池；服务端测试共 80 项（含 AUTH-01 密码模块 6 项、AUTH-02 会话/Cookie 10 项、SEC-01 同源校验 7 项）；已用干净副本按 README 验证 `npm ci` 与构建，启动失败矩阵和开发/生产页面冒烟通过，并修复本机 MySQL 重启后的 `caching_sha2_password` 冷缓存认证问题）；**B 阶段 `DB-01`～`DB-15` 与 `DB-GATE` 已完成**。**C 阶段进行中：`AUTH-01` 密码哈希与策略、`AUTH-02` 数据库会话/Cookie/过期清理已验证，并已提前落地 `SEC-01` 所有写请求的全局同源/Origin 校验（在 Cookie/JSON 解析前拒绝缺失或跨站 Origin；Vite `server.cors:false` 且代理保留 Host；开发代理与生产单服务冒烟通过）**。启动前检查、优雅退出与定时会话清理已接入，前端仍是占位页；`BASE-02` 的 `test:e2e`、`reset:root-password` 仍待 Playwright 与认证模块接入后验证；认证中间件与接口、上传等业务功能尚未实现，当前不是可运行的完整应用；不要将尚未接入或未验证的脚本当作可用。其余任务见 `开发TODO.md` 勾选状态与 `交接文档.md` 的当前进度。
+- **仓库现状（2026-12-26 后持续更新）**：用户已授权开始逐步实现全部 TODO。工程底座 `BASE-01/03/04/05/06/07/08/09/10` 与 `BASE-GATE` 已完成并验证（`BASE-06` 为 Express 5 HTTP 骨架、统一错误/安全头/请求日志；`BASE-07` 接入 Vite/React 构建、Express 生产静态托管、SPA 回退与 `/api` JSON 404；`BASE-08` 已通过 `scripts/dev.mjs` 同时拉起 API 与 Vite，并验证构建后 `npm start` 单进程托管；`BASE-09` 在监听前安全准备 `DATA_DIR/uploads`、`chunks`、连接 MySQL 并断言迁移完整，失败中文报错并非零退出；`BASE-10` 已接入 SIGINT/SIGTERM 优雅退出，停止接收新请求、排空在途请求、停止注入的后台任务并关闭连接池；服务端测试共 87 项（含 AUTH-01 密码模块 6 项、AUTH-02 会话/Cookie 10 项、SEC-01 同源校验 7 项、AUTH-03 认证/角色守卫 7 项）；已用干净副本按 README 验证 `npm ci` 与构建，启动失败矩阵和开发/生产页面冒烟通过，并修复本机 MySQL 重启后的 `caching_sha2_password` 冷缓存认证问题）；**B 阶段 `DB-01`～`DB-15` 与 `DB-GATE` 已完成**。**C 阶段进行中：`AUTH-01` 密码哈希与策略、`AUTH-02` 数据库会话/Cookie/过期清理、`AUTH-03` 认证中间件/默认 `/api` 门禁/角色守卫已验证（每次请求重新校验 Cookie 会话和启用管理员；未登录 401，子管理员访问 root 接口 403，公开白名单仅 setup status/init 与 login；真实生产冒烟通过），并已提前落地 `SEC-01` 所有写请求的全局同源/Origin 校验（在 Cookie/JSON 解析前拒绝缺失或跨站 Origin；Vite `server.cors:false` 且代理保留 Host；开发代理与生产单服务冒烟通过）**。启动前检查、优雅退出与定时会话清理已接入，前端仍是占位页；`BASE-02` 的 `test:e2e`、`reset:root-password` 仍待 Playwright 与认证模块接入后验证；认证业务接口、上传等业务功能尚未实现（认证门禁已接入），当前不是可运行的完整应用；不要将尚未接入或未验证的脚本当作可用。其余任务见 `开发TODO.md` 勾选状态与 `交接文档.md` 的当前进度。
 - **是否开始写代码以用户最新指令为准**。当前用户已明确授权按 TODO 推进；仍须遵守一次一个小功能、先测试、记录验证证据、更新文档、手动提交并推送的流程。
 
 ## 2. 权威文档与优先级
@@ -122,7 +122,7 @@
 
 ## 7. 目录骨架与代码落点
 
-下列是规划目录与落点示意；当前已落地工程底座文件、`scripts/dev.mjs`、服务端配置层、`server/src/app.ts`、`server/src/server.ts`、`server/src/http-server.ts`、`server/src/startup.ts`、`server/src/shutdown.ts`、`server/src/static-web.ts`、`server/src/storage/directories.ts`、`server/src/db/`、`server/src/middleware/` 的通用错误/安全头/请求日志、`server/src/services/password.ts`（scrypt 密码哈希与策略）、`server/src/services/session.ts` 与 `session-cookie.ts`（数据库会话、过期清理、Cookie）、`server/sql/001_initial_schema.sql`、`web/index.html` 与 Vite 配置、前端占位入口，以及配置、数据库、应用骨架、静态托管、启动前检查、优雅退出、密码哈希与会话/Cookie 测试（含测试辅助）。其余业务实现待补。示意图中的 `[待创建]` 不再逐一同步，**实际文件与进度以仓库内容和 `交接文档.md` / `README.md` 为准**；改变结构须同步更新本节与 `README.md`。
+下列是规划目录与落点示意；当前已落地工程底座文件、`scripts/dev.mjs`、服务端配置层、`server/src/app.ts`、`server/src/server.ts`、`server/src/http-server.ts`、`server/src/startup.ts`、`server/src/shutdown.ts`、`server/src/static-web.ts`、`server/src/storage/directories.ts`、`server/src/db/`、`server/src/middleware/` 的通用错误/安全头/请求日志/同源校验/认证与角色守卫与默认 API 门禁、`server/src/services/password.ts`（scrypt 密码哈希与策略）、`server/src/services/session.ts` 与 `session-cookie.ts`（数据库会话、过期清理、Cookie）、`server/sql/001_initial_schema.sql`、`web/index.html` 与 Vite 配置、前端占位入口，以及配置、数据库、应用骨架、静态托管、启动前检查、优雅退出、密码哈希与会话/Cookie 测试（含测试辅助）。其余业务实现待补。示意图中的 `[待创建]` 不再逐一同步，**实际文件与进度以仓库内容和 `交接文档.md` / `README.md` 为准**；改变结构须同步更新本节与 `README.md`。
 
 ```text
 package.json                 # [已落地] npm workspaces：server、web；根统一脚本（BASE-01/02）
@@ -132,12 +132,12 @@ server/                      # [目录已建] Express + TypeScript
   sql/                       # [目录已建] 版本化 MySQL 迁移（DB-01）
   src/                       # [部分已落地] config.ts、app.ts、server.ts、http-server.ts、startup.ts、shutdown.ts、static-web.ts（HTTP 骨架、启动检查、优雅退出、静态托管；业务路由待补）
     db/                      # [已落地] MySQL 连接池、迁移器、事务、错误映射
-    middleware/              # [部分已落地] 统一错误/JSON 404、安全响应头、请求日志、全局同源/Origin 校验；认证与角色守卫待补
+    middleware/              # [部分已落地] 统一错误/JSON 404、安全响应头、请求日志、全局同源/Origin 校验、认证与角色守卫、默认 /api 门禁；业务路由待补
     routes/                  # [目录已建] Express 路由，按业务域拆分
     services/                # [部分已落地] password.ts、session.ts、session-cookie.ts：密码哈希策略、数据库会话/Cookie/过期清理；其余业务规则与上传状态机待补
     storage/                 # [部分已落地] directories.ts 安全创建 uploads/chunks；正式文件存储与分块待补
     utils/                   # [目录已建] 哈希、文件指纹、MIME、文件名与校验工具
-  tests/                     # [部分已落地] 配置、数据库、应用骨架、静态托管、启动前检查、优雅退出、密码哈希、会话与 Cookie、同源/Origin 校验共 80 项；其余协议测试待补
+  tests/                     # [部分已落地] 配置、数据库、应用骨架、静态托管、启动前检查、优雅退出、密码哈希、会话与 Cookie、同源/Origin 校验、认证与角色守卫共 87 项；其余协议测试待补
 web/                         # [已落地占位页] React + Vite + TypeScript；index.html 与 vite.config.ts 已创建
   src/                       # [部分已落地] 占位入口 main.tsx / App.tsx；业务功能待补
     api/                     # [目录已建] API 客户端与共享类型
