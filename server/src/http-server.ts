@@ -3,6 +3,7 @@ import type { Pool } from "mysql2/promise";
 import { createApp } from "./app.js";
 import { WEB_DIST_DIR, type AppConfig } from "./config.js";
 import { createApiAccessGate } from "./middleware/api-access.js";
+import { createApiRouter } from "./routes/api.js";
 
 /** 把监听地址格式化成可直接点击的本地 URL（IPv6 加方括号）。 */
 export function formatListenUrl(host: string, port: number): string {
@@ -32,6 +33,7 @@ export function describeListenFailure(error: unknown): string {
 export async function startHttpServer(config: AppConfig, pool: Pool): Promise<Server> {
   const app = createApp({
     webDistDir: WEB_DIST_DIR,
+    apiRouter: createApiRouter(pool),
     apiAccessGate: createApiAccessGate({ store: pool }),
   });
   return new Promise<Server>((resolve, reject) => {
