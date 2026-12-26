@@ -22,7 +22,7 @@ export function releaseConnection(connection: PoolConnection): void {
  * 业务异常原样上抛，由统一错误层决定对外文案。
  */
 export async function withTransaction<T>(
-  pool: Pool,
+  pool: Pick<Pool, "getConnection">,
   work: (connection: PoolConnection) => Promise<T>,
 ): Promise<T> {
   const connection = await pool.getConnection();

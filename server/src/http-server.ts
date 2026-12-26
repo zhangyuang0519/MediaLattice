@@ -33,7 +33,7 @@ export function describeListenFailure(error: unknown): string {
 export async function startHttpServer(config: AppConfig, pool: Pool): Promise<Server> {
   const app = createApp({
     webDistDir: WEB_DIST_DIR,
-    apiRouter: createApiRouter(pool),
+    apiRouter: createApiRouter(pool, { cookieSecure: config.cookieSecure }),
     apiAccessGate: createApiAccessGate({ store: pool }),
   });
   return new Promise<Server>((resolve, reject) => {
