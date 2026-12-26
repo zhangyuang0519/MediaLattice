@@ -2,6 +2,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ConfigError, loadConfig } from "./config.js";
 import { formatListenUrl } from "./http-server.js";
+import { createShutdownController, installShutdownHandlers } from "./shutdown.js";
 import { StartupError, startApplication } from "./startup.js";
 
 export { describeListenFailure, formatListenUrl, startHttpServer } from "./http-server.js";
@@ -18,7 +19,9 @@ async function main(): Promise<void> {
   }
 
   try {
-    const { server } = await startApplication(config);
+    const running = await startApplication(config);
+    const { server } = running;
+    installShutdownHandlers(createShutdownController(running));
     const address = server.address();
     const listeningPort =
       address && typeof address === "object" ? address.port : config.port;
