@@ -6,7 +6,7 @@
 >
 > 约定：路由名、组件名、依赖库和常量取值是便于落地的建议；需求已经写死的规则（MySQL、分块协议、默认值、支持格式等）不能改。需求没有指定的细节（会话有效期、限流阈值、密码最短长度、标签长度上限等）在实现时定下来，并集中成常量或配置。
 >
-> 当前进度（2026-12-26）：用户已授权开始实现。工程底座中 `BASE-01`、`BASE-03`、`BASE-04`、`BASE-05`、`BASE-06`、`BASE-07`、`BASE-08` 已完成；B 阶段 `DB-01`～`DB-15` 与 `DB-GATE` 已完成并验证（`server/tests/db.test.ts` 17 项 + 配置 10 项 + 应用骨架 9 项 + 静态托管 5 项，共 41 项通过）。`BASE-02` 仍需等其它底座任务接入后逐项验证，下一个未完成任务是 `BASE-09`。实时状态以本文件勾选与 [交接文档.md](./交接文档.md) 为准。
+> 当前进度（2026-12-26）：用户已授权开始实现。工程底座中 `BASE-01`、`BASE-03`、`BASE-04`、`BASE-05`、`BASE-06`、`BASE-07`、`BASE-08`、`BASE-09` 已完成；B 阶段 `DB-01`～`DB-15` 与 `DB-GATE` 已完成并验证（`server/tests/db.test.ts` 17 项 + 配置 10 项 + 应用骨架 9 项 + 静态托管 5 项 + 启动前检查 8 项，共 49 项通过）。`BASE-02` 仍需等其它底座任务接入后逐项验证，下一个未完成任务是 `BASE-10`。实时状态以本文件勾选与 [交接文档.md](./交接文档.md) 为准。
 
 ## 0. 实施顺序与完成定义
 
@@ -36,7 +36,7 @@
 - [x] **BASE-06 建立 Express 5 应用骨架**：拆分 `app.ts` 和启动入口 `server.ts`；启用基础安全响应头、JSON 请求体大小限制、请求日志和统一错误处理器；API 错误统一为 `{ error: { code, message, details? } }`，开发环境也不把堆栈、SQL、绝对路径、Cookie 返回给客户端。（2026-12-26 完成；`server/tests/app.test.ts` 9 项，全服务端 36 项通过；`npm run typecheck`、`npm run build` 通过；构建产物 `server/dist/server.js` 启动后 `GET /api/not-there` 冒烟得到 JSON 404、安全响应头、`X-Request-Id` 与一条脱敏请求日志）
 - [x] **BASE-07 配置 Vite + React + TypeScript**：开发时 Vite 将 `/api` 代理到 Express；生产构建输出到 `web/dist`，由 Express 托管静态资源和 SPA 回退；`/api/*` 的 404 仍然是 JSON，不能回退成 HTML；`data/` 永远不能被静态托管。（2026-12-26 完成；`server/src/static-web.ts`、`app.ts` 静态挂载与 `server/tests/static-web.test.ts` 5 项覆盖 SPA/深链、API JSON 404、静态目录白名单、点文件与穿越拒绝、缺 `index.html`；Vite 代理配置读取同一 `PORT`。`npm run typecheck`、`npm test` 41 项、`npm run build` 全通过；生产构建冒烟：页面/资源/深链 200、API 404 JSON 且 `no-store`、请求日志含完整 `/api` 路径；分别启动 Express 与 Vite 后代理冒烟通过。统一 `npm run dev`/`npm start` 的脚本验证留待 `BASE-08`）
 - [x] **BASE-08 打通两种运行模式**：开发时用一条 `npm run dev` 同时启动 API 和 Vite；演示时 `npm run build` 后 `npm start`，只开一个 Node 服务即可访问页面和接口；确认访问地址默认只在本机。（2026-12-26 完成；`scripts/dev.mjs` 统一启动 `dev:server` 与 `dev:web`，任一子进程异常退出时按进程树停止另一个并非零退出；真实冒烟确认 `127.0.0.1:5173` 的 Vite 页面、经代理的 `/api` JSON 404 与 `127.0.0.1:8787` API 同开，结束 Vite 后无残留监听与进程。`npm start` 冒烟确认仅单个 `127.0.0.1:8787` 监听进程，页面/哈希资源/HTML 导航深链 200、`/api` 仍 JSON 404、安全头存在，清理后无残留）
-- [ ] **BASE-09 实现启动前检查**：先校验配置、创建 `DATA_DIR/uploads`、`DATA_DIR/chunks`，再连接 MySQL 并确认迁移完整，全部成功才开始监听；任一项失败给出中文可理解的错误并以非零状态退出，绝不回退到 SQLite 或内存存储。
+- [x] **BASE-09 实现启动前检查**：先校验配置、创建 `DATA_DIR/uploads`、`DATA_DIR/chunks`，再连接 MySQL 并确认迁移完整，全部成功才开始监听；任一项失败给出中文可理解的错误并以非零状态退出，绝不回退到 SQLite 或内存存储。（2026-12-26 完成；`server/src/startup.ts` 按“目录 → MySQL 连接/查询 → 迁移断言 → 监听”执行且失败自动释放连接；`server/src/storage/directories.ts` 安全创建 `uploads`/`chunks`；`server/src/http-server.ts` 只在检查通过后监听。`server/tests/startup.test.ts` 8 项覆盖目录创建/错误、连接或迁移失败不监听/不泄漏、真实 MySQL 成功启动与请求日志；`npm test` 49 项、typecheck、server build 通过；真实子进程冒烟：目录冲突与数据库连接失败均以退出码 1 退出且无监听，成功启动返回 API 404 JSON，退出后端口释放）
 - [ ] **BASE-10 加入优雅退出**：接到 SIGINT/SIGTERM 后停止接收新请求、关闭连接池和定时任务；异常退出不能让已经完成的文件或已确认分块丢失。
 - [ ] **BASE-GATE 门禁**：本地空目录能按 README 安装和构建；删除或写错 `DB_PASSWORD`、写错数据库名、停掉 MySQL 时，启动均明确失败且不是静默成功；开发代理和生产单服务两种模式都能打开空壳页面。
 
