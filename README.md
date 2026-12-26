@@ -6,9 +6,9 @@ MediaLattice 把视频、图片、音频、PDF、Word、Excel 和文本等文件
 
 ## 当前状态
 
-- **2026-12-26：工程底座已打通开发与生产运行模式，启动前检查、优雅退出、MySQL 数据基础、Express 5 应用骨架与前端静态托管已落地。** 已完成 `BASE-01`、`BASE-03`、`BASE-04/05/06/07/08/09/10`，以及 B 阶段 `DB-01`～`DB-15` 与 `DB-GATE`。配置、数据库、应用骨架、静态托管、启动前检查与优雅退出服务端测试共 **56 项通过**；`npm run typecheck`、`npm run build` 通过。服务在监听前会校验 `DATA_DIR/uploads` 与 `chunks`、MySQL 连接和迁移完整性；任一步失败都会中文报错并非零退出，不回退 SQLite/内存，失败时不占用端口。收到 SIGINT/SIGTERM 时会停止接收新请求、释放在途请求、停止注入的后台任务并关闭数据库连接池。生产构建冒烟已验证页面、带哈希资源与 HTML 导航深链 200，`/api/not-there` 仍为 JSON 404 且带 `no-store`，请求日志含完整 API 路径。`npm run db:migrate` 已对真实开发库应用初始迁移并验证重复执行跳过；迁移建立 8 张业务表、`schema_migrations`、约束与索引，具体见 [交接文档.md](./交接文档.md)。
+- **2026-12-26：本地开发与演示所需的工程底座和 M0 启动门禁已打通。** 已完成 `BASE-01`、`BASE-03`～`BASE-10`、`BASE-GATE`，以及 B 阶段 `DB-01`～`DB-15` 与 `DB-GATE`。配置、数据库、应用骨架、静态托管、启动前检查与优雅退出服务端测试共 **57 项通过**；`npm run typecheck`、`npm run build` 通过。服务在监听前会校验 `DATA_DIR/uploads` 与 `chunks`、MySQL 连接和迁移完整性；任一步失败都会中文报错并非零退出，不回退 SQLite/内存，失败时不占用端口。收到 SIGINT/SIGTERM 时会停止接收新请求、释放在途请求、停止注入的后台任务并关闭数据库连接池。`npm run db:migrate` 已对真实开发库应用初始迁移并验证重复执行跳过；迁移建立 8 张业务表、`schema_migrations`、约束与索引。已从无 `.env`、无 `node_modules` 的干净副本按 README 执行 `npm ci` 与 `npm run build`；缺失/错误数据库密码、错误数据库名、MySQL 停止或不可达都会在监听前中文报错并以退出码 1 退出。真实 MySQL 重启后的冷认证问题已修复：本机回环非 TLS 连接支持 `caching_sha2_password` 公钥获取，远程仍需 `DB_SSL=true`。具体见 [交接文档.md](./交接文档.md)。
 - 两种运行模式已做真实进程冒烟：`npm run dev` 同开 `127.0.0.1:8787` API 与 `127.0.0.1:5173` Vite，Vite 入口页面与经代理的 `/api` JSON 404 正常，任一子进程失败时另一个会随之停止；构建后 `npm start` 只开一个 `node dist/server.js` 进程监听 `127.0.0.1:8787`，页面、哈希资源、深链与 API 404 均正常。两者都会先执行启动前检查；后端优雅退出已接入，但还没有业务路由，前端仍是 React 占位页，认证、上传等业务功能尚未实现，仓库目前**还不是可运行的完整应用**。
-- 根 `package.json` 已声明全部目标脚本；目前 `npm install`、`npm run dev`、`npm run build`、`npm start`、`npm test`（服务端 56 项）、`npm run typecheck`、`npm run db:migrate` 已验证；`test:e2e`、`reset:root-password` 仍需等对应模块接入后才能验证。本机便携 MySQL 3307 与唤醒进程说明见 [交接文档.md](./交接文档.md)。
+- 根 `package.json` 已声明全部目标脚本；目前 `npm install`、`npm run dev`、`npm run build`、`npm start`、`npm test`（服务端 57 项）、`npm run typecheck`、`npm run db:migrate` 已验证；`test:e2e`、`reset:root-password` 仍需等对应模块接入后才能验证，因此 `BASE-02` 尚未勾选；`BASE-GATE` 已通过（开发代理与生产单服务页面冒烟等证据见 [交接文档.md](./交接文档.md)）。本机便携 MySQL 3307 与唤醒进程说明见 [交接文档.md](./交接文档.md)。
 - [需求文档 v0.5](./需求文档-v0.5.md) 是当前产品与技术基线；[开发TODO.md](./开发TODO.md) 是唯一执行清单，已勾选的任务均有验证证据。
 
 ## 第一版要做什么
@@ -78,7 +78,7 @@ MediaLattice/
 │   │   ├── routes/            # [目录已建] Express 路由（按业务域拆分）
 │   │   ├── services/          # [目录已建] 业务规则、权限、上传状态机等
 │   │   └── utils/             # [目录已建] 哈希、文件指纹、MIME、文件名与校验工具
-│   └── tests/                 # [已落地 56 项] 配置、数据库、应用骨架、静态托管、启动前检查、优雅退出测试；helpers/ 提供独立测试库与临时 DATA_DIR
+│   └── tests/                 # [已落地 57 项] 配置、数据库、应用骨架、静态托管、启动前检查、优雅退出测试；helpers/ 提供独立测试库与临时 DATA_DIR
 ├── web/                       # [已落地占位页] React + Vite + TypeScript
 │   ├── index.html             # [已落地] Vite 页面入口与 #root 挂载点
 │   ├── vite.config.ts         # [已落地] React 插件；/api 代理到与 Express 相同的 PORT；构建到 web/dist
@@ -106,7 +106,7 @@ MediaLattice/
 
 - 空目录使用 `.gitkeep` 占位，便于 Git 跟踪目录；写入真实文件后可以删除该目录的 `.gitkeep`。这些占位文件不是源码，也不代表相应功能已实现。
 - `server/src/` 下的子目录表示职责边界，`web/src/features/` 按业务域组织；具体文件名、路由名和组件名在实现对应 TODO 任务时确定。`server/src/config.ts`、`server/src/app.ts`、`server/src/server.ts` 等入口文件以后直接放在 `server/src/` 下。
-- `server/tests/` 已使用 Node.js 内置测试运行器（当前为配置、数据库、应用骨架、静态托管、启动前检查与优雅退出测试，共 56 项），测试库 `medialattice_test` 单独迁移/清理；`tests/e2e/` 的 Playwright 配置尚未接入。
+- `server/tests/` 已使用 Node.js 内置测试运行器（当前为配置、数据库、应用骨架、静态托管、启动前检查与优雅退出测试，共 57 项），测试库 `medialattice_test` 单独迁移/清理；`tests/e2e/` 的 Playwright 配置尚未接入。
 - `data/` 不应纳入版本控制；忽略规则已落地。服务成功启动时会在 `DATA_DIR` 下创建 `uploads/` 和 `chunks/`（首次启动前不存在），当前尚未创建任何用户文件。
 - 数据库只存元数据，MySQL 数据目录**不在**仓库的 `data/` 中；原始文件与分块只放在 `DATA_DIR`（默认 `./data`），`uploads/`、`chunks/`、`data/` 绝不作为静态资源暴露。
 - 正式文件名与分块路径只由系统生成的 `storage_key`、`uploadId`、整数索引组成，原始文件名只作为元数据，绝不参与磁盘路径拼接。
@@ -136,9 +136,65 @@ MediaLattice/
 
 推荐实施顺序：`A → B → C → D → E → F → G → H → I/J/K → L/M → N`。每个阶段末尾的 GATE 全部通过才能进入下一阶段；认证相关安全校验和上传清理不能拖到最后，详见 TODO 第 0 节。
 
+## 本地安装与启动（当前可演示范围）
+
+当前阶段只有空壳页面与 API 骨架，业务功能仍在逐步实现。从一份干净源码在 Windows PowerShell 下启动的步骤如下；Linux/macOS 使用相对应的 shell 命令即可。
+
+### 1. 准备环境
+
+- Node.js **24 LTS**（含 npm）、MySQL **8.0+** 和 Git。
+- 确认 MySQL 已启动；无需全局安装 TypeScript 或 Vite。
+
+### 2. 安装依赖并创建数据库
+
+在项目根目录执行：
+
+```powershell
+npm ci
+```
+
+首次使用数据库时，用 MySQL 管理员账号登录（例如 `mysql -u root -p`），创建一个空数据库和只对该库有权限的应用账号。请把 `<强随机密码>` 换成自己的密码：
+
+```sql
+CREATE DATABASE IF NOT EXISTS medialattice
+  CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+CREATE USER IF NOT EXISTS 'medialattice_app'@'127.0.0.1' IDENTIFIED BY '<强随机密码>';
+GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, DROP, REFERENCES
+  ON medialattice.* TO 'medialattice_app'@'127.0.0.1';
+```
+
+应用账号只拥有 `medialattice` 库所需的读写和迁移权限，不授予全局权限；请勿复用到其他数据库。若 MySQL 不监听默认的 `127.0.0.1:3306`（例如本仓库开发机使用本地 `3307`），在下一步的 `.env` 中修改 `DB_PORT` 或 `DB_HOST`。
+
+### 3. 配置 `.env` 并执行迁移
+
+```powershell
+Copy-Item .env.example .env
+```
+
+编辑 `.env`：至少填写与上面一致的 `DB_PASSWORD`，按需调整 `DB_PORT`、`DB_NAME` 等；`.env` 已被 Git 忽略，不能提交。然后执行幂等迁移并启动：
+
+```powershell
+npm run db:migrate
+```
+
+### 4. 开发模式或演示模式
+
+```powershell
+npm run dev
+```
+
+浏览器打开 `http://127.0.0.1:5173/`；Vite 会把同源 `/api` 请求代理到 Express。按 Ctrl+C 或任一子进程异常退出时，脚本会停止另一方。
+
+```powershell
+npm run build
+npm start
+```
+
+浏览器打开 `http://127.0.0.1:8787/`；这是单进程生产形态，由 Express 同时托管构建后的页面与 API。两种模式都只监听本机回环地址；当前页面为占位页，后续功能会直接替换它。数据库未启动、账号密码错误或迁移不完整时，服务会在监听前给出中文错误并以非零状态退出。
+
 ## 脚本与运行方式（基础脚本部分可用，业务仍在实现中）
 
-截至 2026-12-26，已验证 `npm install`、`npm run dev`、`npm run build`、`npm start`、`npm test`（服务端 56 项）、`npm run typecheck`、`npm run db:migrate`；`test:e2e`、`reset:root-password` 仍需等对应模块接入后才可验证，`BASE-02` 与 `BASE-GATE` 尚未勾选。启动前目录/MySQL/迁移检查与优雅退出已接入；当前运行只会显示占位页和 API 骨架，数据库或迁移有问题时会明确启动失败：
+截至 2026-12-26，已验证 `npm install`、`npm run dev`、`npm run build`、`npm start`、`npm test`（服务端 57 项）、`npm run typecheck`、`npm run db:migrate`；`test:e2e`、`reset:root-password` 仍需等对应模块接入后才可验证，因此 `BASE-02` 尚未勾选；`BASE-GATE` 已通过。启动前目录/MySQL/迁移检查与优雅退出已接入；当前运行只会显示占位页和 API 骨架，数据库或迁移有问题时会明确启动失败：
 
 | 命令 | 目标用途 |
 | --- | --- |
@@ -152,7 +208,7 @@ MediaLattice/
 
 `npm run dev` 默认同时打开 `http://127.0.0.1:5173/`（Vite，`/api` 代理到 `http://127.0.0.1:8787`）和 API；按 Ctrl+C 或任一子进程异常退出时，`scripts/dev.mjs` 会停止另一方。演示模式请先 `npm run build`，再 `npm start`，默认打开 `http://127.0.0.1:8787/`。这些地址只监听本机回环地址。服务端收到 SIGINT/SIGTERM 时会停止接收新请求、等待在途请求结束（默认最多 10 秒，超时强制断开）、停止注入的后台任务并关闭连接池。
 
-实现到 M0 后，应在这里与 [开发TODO.md](./开发TODO.md) 的 `DOC-01`～`DOC-03` 一起补全：环境准备、MySQL 建库与最小权限账号示例、`.env` 配置、两种运行模式、手动备份恢复（MySQL 与 `data/` 必须配套）以及使用限制。**当前系统只在本地/受信环境使用，不能直接暴露公网。**
+环境准备、MySQL 建库与最小权限账号、`.env` 配置和两种运行模式已在本节前面的“本地安装与启动”给出。后续仍需与 [开发TODO.md](./开发TODO.md) 的 `DOC-01`～`DOC-03` 一起补齐手动备份恢复（MySQL 与 `data/` 必须配套）、使用限制与逐条验收记录。**当前系统只在本地/受信环境使用，不能直接暴露公网。**
 
 ## 参与开发
 

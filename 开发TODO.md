@@ -6,7 +6,7 @@
 >
 > 约定：路由名、组件名、依赖库和常量取值是便于落地的建议；需求已经写死的规则（MySQL、分块协议、默认值、支持格式等）不能改。需求没有指定的细节（会话有效期、限流阈值、密码最短长度、标签长度上限等）在实现时定下来，并集中成常量或配置。
 >
-> 当前进度（2026-12-26）：用户已授权开始实现。工程底座中 `BASE-01`、`BASE-03`、`BASE-04`、`BASE-05`、`BASE-06`、`BASE-07`、`BASE-08`、`BASE-09`、`BASE-10` 已完成；B 阶段 `DB-01`～`DB-15` 与 `DB-GATE` 已完成并验证（`server/tests/db.test.ts` 17 项 + 配置 10 项 + 应用骨架 9 项 + 静态托管 5 项 + 启动前检查 8 项 + 优雅退出 7 项，共 56 项通过）。`BASE-02` 还需在 `test:e2e` 与 `reset:root-password` 对应模块接入后逐项验证；当前可继续验证 `BASE-GATE` 并推进后续任务。实时状态以本文件勾选与 [交接文档.md](./交接文档.md) 为准。
+> 当前进度（2026-12-26）：用户已授权开始实现。工程底座中 `BASE-01`、`BASE-03`～`BASE-10` 与 `BASE-GATE` 已完成验证；B 阶段 `DB-01`～`DB-15` 与 `DB-GATE` 已完成并验证（`server/tests/db.test.ts` 18 项 + 配置 10 项 + 应用骨架 9 项 + 静态托管 5 项 + 启动前检查 8 项 + 优雅退出 7 项，共 57 项通过；`npm run typecheck`、`npm run build` 通过）。`BASE-02` 还需在 `test:e2e` 与 `reset:root-password` 对应模块接入后逐项验证；下一步进入 C 阶段（初始化、登录、会话，同时接入 CSRF/Origin）。实时状态以本文件勾选与 [交接文档.md](./交接文档.md) 为准。
 
 ## 0. 实施顺序与完成定义
 
@@ -38,7 +38,7 @@
 - [x] **BASE-08 打通两种运行模式**：开发时用一条 `npm run dev` 同时启动 API 和 Vite；演示时 `npm run build` 后 `npm start`，只开一个 Node 服务即可访问页面和接口；确认访问地址默认只在本机。（2026-12-26 完成；`scripts/dev.mjs` 统一启动 `dev:server` 与 `dev:web`，任一子进程异常退出时按进程树停止另一个并非零退出；真实冒烟确认 `127.0.0.1:5173` 的 Vite 页面、经代理的 `/api` JSON 404 与 `127.0.0.1:8787` API 同开，结束 Vite 后无残留监听与进程。`npm start` 冒烟确认仅单个 `127.0.0.1:8787` 监听进程，页面/哈希资源/HTML 导航深链 200、`/api` 仍 JSON 404、安全头存在，清理后无残留）
 - [x] **BASE-09 实现启动前检查**：先校验配置、创建 `DATA_DIR/uploads`、`DATA_DIR/chunks`，再连接 MySQL 并确认迁移完整，全部成功才开始监听；任一项失败给出中文可理解的错误并以非零状态退出，绝不回退到 SQLite 或内存存储。（2026-12-26 完成；`server/src/startup.ts` 按“目录 → MySQL 连接/查询 → 迁移断言 → 监听”执行且失败自动释放连接；`server/src/storage/directories.ts` 安全创建 `uploads`/`chunks`；`server/src/http-server.ts` 只在检查通过后监听。`server/tests/startup.test.ts` 8 项覆盖目录创建/错误、连接或迁移失败不监听/不泄漏、真实 MySQL 成功启动与请求日志；`npm test` 49 项、typecheck、server build 通过；真实子进程冒烟：目录冲突与数据库连接失败均以退出码 1 退出且无监听，成功启动返回 API 404 JSON，退出后端口释放）
 - [x] **BASE-10 加入优雅退出**：接到 SIGINT/SIGTERM 后停止接收新请求、关闭连接池和定时任务；异常退出不能让已经完成的文件或已确认分块丢失。（2026-12-26 完成；`server/src/shutdown.ts` 提供幂等的关闭控制器与 SIGINT/SIGTERM 处理器：先停止接收监听并释放在途请求（默认最多等 10 秒，超时强制断开），再等待注入的后台任务 `stop()`，最后 `pool.end()`；`server/src/server.ts` 已接入。`server/tests/shutdown.test.ts` 7 项覆盖在途请求排空、新连接被拒、超时强断、后台任务与连接池失败仍继续清理、重复关闭幂等、双信号与重复信号、非法等待时间；全服务端 `npm test` 56 项通过，typecheck 与根 `build` 通过。真实子进程冒烟先确认 API 404 正常，再分别触发 SIGINT/SIGTERM：打印安全关闭日志、退出码 0 并释放端口（Windows 下通过预加载脚本在子进程内投递信号事件，未做操作系统控制台信号投递）；已有文件/状态存储将在后续模块落地时复用同一生命周期）
-- [ ] **BASE-GATE 门禁**：本地空目录能按 README 安装和构建；删除或写错 `DB_PASSWORD`、写错数据库名、停掉 MySQL 时，启动均明确失败且不是静默成功；开发代理和生产单服务两种模式都能打开空壳页面。
+- [x] **BASE-GATE 门禁**：本地空目录能按 README 安装和构建；删除或写错 `DB_PASSWORD`、写错数据库名、停掉 MySQL 时，启动均明确失败且不是静默成功；开发代理和生产单服务两种模式都能打开空壳页面。（2026-12-26 通过；用 `git clone --no-hardlinks` 的干净副本、无 `.env`/无 `node_modules` 按 README 执行 `npm ci`（184 包）与 `npm run build` 成功；真实进程冒烟：缺失/错误 `DB_PASSWORD`、错误 `DB_NAME`、未启动 MySQL 或数据库端口不可达均在监听前以退出码 1 和中文错误失败、无 8787 监听且不泄露密码/根路径。`npm run dev` 下 5173 页面/React 入口 200、经 Vite 代理的 `/api/not-there` 为 JSON 404、8787 API 同时可用；`npm start` 下 8787 单服务页面/哈希脚本 200、占位文案存在、带 `Accept: text/html` 的 `/library/placeholder` 200、`/api/not-there` 为 JSON 404，清理后端口全部释放。另修复真实 MySQL 重启后 `caching_sha2_password` 冷缓存导致的登录认证失败：仅回环非 TLS 连接允许 RSA 公钥获取，远程连接仍需 `DB_SSL=true`；重启后迁移与 SIGINT 启动冒烟通过。`npm test` 57 项、`npm run typecheck`、`npm run build` 通过）
 
 ---
 
@@ -47,7 +47,7 @@
 目标：先把表、约束、索引和迁移机制定对，再写业务查询。MySQL 是唯一数据源，不引入 ORM，不保留 SQLite 回退。
 
 - [x] **DB-01 实现版本化迁移器**：在 `server/sql/` 放置按序号命名的迁移 SQL；运行时创建 `schema_migrations` 记录版本、名称、校验值、应用时间；按顺序应用且记录已应用版本。迁移 SQL 自身也要可重复执行（如 `CREATE TABLE IF NOT EXISTS`），因为 MySQL DDL 不是事务性的。（2026-12-26 完成；`server/src/db/migrate.ts`，`db.test.ts` 覆盖空库应用、重复应用、SQL 重复执行、校验值篡改、未知版本与缺表）
-- [x] **DB-02 统一 MySQL 连接池**：用 `mysql2` 创建连接池；配置 `timezone: 'Z'`、连接上限、连接等待、错误释放；`DB_SSL=true` 时按 mysql2 的 TLS 选项连接；业务连接池不启用多语句执行，所有业务输入走参数占位符。（2026-12-26 完成；`server/src/db/pool.ts`，`db.test.ts` 覆盖 UTC 会话、参数占位符、拒绝多语句）
+- [x] **DB-02 统一 MySQL 连接池**：用 `mysql2` 创建连接池；配置 `timezone: 'Z'`、连接上限、连接等待、错误释放；`DB_SSL=true` 时按 mysql2 的 TLS 选项连接；业务连接池不启用多语句执行，所有业务输入走参数占位符。（2026-12-26 完成；`server/src/db/pool.ts`，`db.test.ts` 覆盖 UTC 会话、参数占位符、拒绝多语句；同日补充：本机回环地址且 `DB_SSL=false` 时允许 `caching_sha2_password` 获取 RSA 公钥，远程或 TLS 连接不启用，并由专项测试覆盖）
 - [x] **DB-03 实现事务辅助函数**：提供获取连接、`beginTransaction`、提交、回滚和释放；异常路径一定回滚和释放；约定所有时间以 UTC 写入和比较，避免本机时区变化引起会话、上传过期判断错误。（2026-12-26 完成；`server/src/db/transaction.ts`，`db.test.ts` 覆盖提交、回滚与会话 UTC）
 - [x] **DB-04 建 `admins` 表**：字段覆盖 `id`、唯一 `username`、`display_name`、`password_hash`、`role`（只允许 `root`/`subadmin`）、`is_active`、`created_at`、`last_login_at`；用唯一约束或等效机制保证系统中最多只有一个 root 记录，不能靠应用层“先查再插”单独保证。（2026-12-26 完成；`001_initial_schema.sql`，`db.test.ts` 覆盖唯一 root、root 固定用户名与唯一 username）
 - [x] **DB-05 建 `sessions` 表**：字段覆盖 `id`、`admin_id`、唯一 `token_hash`、`expires_at`、`created_at`、`last_seen_at`；`admin_id` 关联 `admins` 并在删除账号时级联删除会话；按账号和过期时间建索引。只存令牌哈希，不存原始令牌。（2026-12-26 完成；`db.test.ts` 覆盖外键级联与索引）

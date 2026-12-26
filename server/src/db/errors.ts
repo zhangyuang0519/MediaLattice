@@ -31,11 +31,11 @@ export function describeDatabaseError(error: unknown): string {
       return "MySQL 拒绝登录，请检查 DB_USER 与 DB_PASSWORD";
     case "PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED":
       // caching_sha2_password 在非 TLS 连接上要求服务器公钥；认证失败时 mysql2 也会抛这个错误码。
-      return "MySQL 登录认证失败，请检查 DB_USER 与 DB_PASSWORD；使用 caching_sha2_password 时请配置 DB_SSL=true";
+      return "MySQL 登录认证失败，请检查 DB_USER 与 DB_PASSWORD；连接远程 MySQL 时请启用 DB_SSL=true";
     case "ER_BAD_DB_ERROR":
       return "数据库不存在，请确认已创建 DB_NAME 指定的数据库";
     case "ER_DBACCESS_DENIED_ERROR":
-      return "MySQL 账号没有访问该数据库的权限，请检查授权";
+      return "MySQL 账号没有访问该数据库的权限，或 DB_NAME 指定的数据库不存在，请检查 DB_NAME 与授权";
     case "ER_NO_SUCH_TABLE":
       return "数据库结构不完整，请先运行 npm run db:migrate";
     case "ER_TABLEACCESS_DENIED_ERROR":

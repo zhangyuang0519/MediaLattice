@@ -13,7 +13,7 @@ import {
   REQUIRED_SCHEMA_TABLES,
   splitSqlStatements,
 } from "../src/db/migrate.js";
-import { createDatabasePool } from "../src/db/pool.js";
+import { buildPoolOptions, createDatabasePool } from "../src/db/pool.js";
 import { withTransaction } from "../src/db/transaction.js";
 import {
   cleanupTestConfig,
@@ -257,6 +257,26 @@ test("pool connections use UTC session time, accept parameters and reject multip
   } finally {
     connection.release();
   }
+});
+
+test("pool permits RSA public key retrieval only for local non-TLS MySQL", () => {
+  for (const host of ["127.0.0.1", "localhost", "::1", "[::1]", "::ffff:127.0.0.1"]) {
+    const local = buildPoolOptions({ ...config.db, host, ssl: false });
+    assert.equal(local.allowPublicKeyRetrieval, true, `${host} 应允许本机公钥读取`);
+    assert.equal(local.ssl, undefined);
+  }
+  for (const host of ["db.example.com", "10.0.0.5", "127.0.0.1.evil.example", "localhost.evil"]) {
+    assert.equal(
+      buildPoolOptions({ ...config.db, host, ssl: false }).allowPublicKeyRetrieval,
+      false,
+      `${host} 不是回环地址，不得明文读取公钥`,
+    );
+  }
+  const encrypted = buildPoolOptions({ ...config.db, host: "db.example.com", ssl: true });
+  assert.equal(encrypted.allowPublicKeyRetrieval, false);
+  assert.ok(encrypted.ssl);
+  assert.equal(encrypted.multipleStatements, false);
+  assert.equal(encrypted.timezone, "Z");
 });
 
 test("withTransaction commits on success and rolls back on failure", async () => {
@@ -591,7 +611,7 @@ test("describeDatabaseError distinguishes common failures without leaking raw er
     ["ER_ACCESS_DENIED_ERROR", /拒绝登录/],
     ["PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED", /登录认证失败/],
     ["ER_BAD_DB_ERROR", /数据库不存在/],
-    ["ER_DBACCESS_DENIED_ERROR", /没有访问该数据库的权限/],
+    ["ER_DBACCESS_DENIED_ERROR", /没有访问该数据库的权限.*DB_NAME/],
     ["ER_NO_SUCH_TABLE", /先运行 npm run db:migrate/],
   ];
   const messages = new Set<string>();

@@ -6,12 +6,23 @@ import {
 import type { DatabaseConfig } from "../config.js";
 
 const UTC_SESSION_SQL = "SET time_zone = '+00:00'";
+const LOOPBACK_DATABASE_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "::ffff:127.0.0.1"]);
+
+/**
+ * MySQL 8 默认使用 caching_sha2_password。非 TLS 连接在认证缓存为空（例如 MySQL 刚重启）时
+ * 需要向服务器读取 RSA 公钥；mysql2 默认禁止该行为。只对本机回环连接开放，避免在不可信
+ * 网络上明文取公钥；远程明文连接必须由部署者显式启用 DB_SSL=true。
+ */
+function isLoopbackDatabaseHost(host: string): boolean {
+  const normalized = host.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  return LOOPBACK_DATABASE_HOSTS.has(normalized);
+}
 
 /**
  * 所有业务与测试连接池的唯一入口。
  * 说明：不开启 multipleStatements；所有业务 SQL 使用 `?` 参数占位符 + execute()。
  */
-function buildPoolOptions(db: DatabaseConfig): PoolOptions {
+export function buildPoolOptions(db: DatabaseConfig): PoolOptions {
   return {
     host: db.host,
     port: db.port,
@@ -27,6 +38,7 @@ function buildPoolOptions(db: DatabaseConfig): PoolOptions {
     multipleStatements: false,
     namedPlaceholders: false,
     ssl: db.ssl ? { rejectUnauthorized: true } : undefined,
+    allowPublicKeyRetrieval: !db.ssl && isLoopbackDatabaseHost(db.host),
     enableKeepAlive: true,
     keepAliveInitialDelay: 0,
   };
