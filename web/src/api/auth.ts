@@ -14,6 +14,21 @@ export interface SetupStatus {
   readonly initialized: boolean;
 }
 
+export interface InitializeRootInput {
+  readonly password: string;
+  readonly confirmPassword: string;
+  readonly displayName?: string;
+}
+
+export interface LoginInput {
+  readonly username: string;
+  readonly password: string;
+}
+
+export interface AuthRequestOptions {
+  readonly signal?: AbortSignal;
+}
+
 function parseAdmin(value: unknown): Admin | null {
   if (!isRecord(value)) return null;
   const { id, username, displayName, role } = value;
@@ -38,4 +53,36 @@ export async function fetchCurrentAdmin(options: { signal?: AbortSignal } = {}):
 
 export async function logoutAdmin(options: { signal?: AbortSignal } = {}): Promise<void> {
   await apiRequest<void>("/api/auth/logout", { method: "POST", signal: options.signal });
+}
+
+function readAdminEnvelope(data: unknown): Admin {
+  const admin = isRecord(data) ? parseAdmin(data.admin) : null;
+  if (!admin) throwInvalidResponse();
+  return admin;
+}
+
+/** 公开的 root 首次初始化入口；成功后写入 HttpOnly 会话 Cookie，并只返回安全管理员资料。 */
+export async function initializeRoot(
+  input: InitializeRootInput,
+  options: AuthRequestOptions = {},
+): Promise<Admin> {
+  const data = await apiRequest<unknown>("/api/setup/init", {
+    method: "POST",
+    body: input,
+    signal: options.signal,
+  });
+  return readAdminEnvelope(data);
+}
+
+/** 管理员用户名 + 密码登录；失败由统一的 ApiError 携带可安全展示的中文提示。 */
+export async function loginAdmin(
+  input: LoginInput,
+  options: AuthRequestOptions = {},
+): Promise<Admin> {
+  const data = await apiRequest<unknown>("/api/auth/login", {
+    method: "POST",
+    body: input,
+    signal: options.signal,
+  });
+  return readAdminEnvelope(data);
 }
