@@ -6,9 +6,9 @@ MediaLattice 把视频、图片、音频、PDF、Word、Excel 和文本等文件
 
 ## 当前状态
 
-- **2026-12-26：已开始实现，工程底座进行中。** 已完成 `BASE-01`（npm workspaces 工程、前后端 TypeScript strict、依赖与锁文件）和 `BASE-03`（忽略规则、`.env.example`）。已用 `npm install`、`npm run build` 验证：后端 `tsc` 与前端 Vite 占位页均可构建。
-- `server/src/server.ts` 与前端页面目前仍是占位内容；配置加载、Express 骨架、数据库迁移、认证、上传等业务功能尚未实现，仓库目前**还不是可运行的完整应用**。
-- 根 `package.json` 已声明全部目标脚本，但只有 `npm install`、`npm run build` 已验证可用；其余脚本在相应模块完成后才算落地。最新进度、本机便携 MySQL 3307 与唤醒进程说明见 [交接文档.md](./交接文档.md)。
+- **2026-12-26：已开始实现，工程底座进行中。** 已完成 `BASE-01`（npm workspaces 工程、前后端 TypeScript strict、依赖与锁文件）、`BASE-03`（忽略规则、`.env.example`）和 `BASE-04/05`（配置加载、默认值与边界校验）。已用 `npm install`、`npm run build`、`npm test` 验证：后端 `tsc` 与前端 Vite 占位页均可构建，配置测试 10 项通过。
+- `server/src/server.ts` 与前端页面目前仍是占位内容；Express 骨架、数据库迁移、认证、上传等业务功能尚未实现，仓库目前**还不是可运行的完整应用**。
+- 根 `package.json` 已声明全部目标脚本，但只有 `npm install`、`npm run build`、`npm test`（当前仅配置测试）已验证可用；其余脚本在相应模块完成后才算落地。最新进度、本机便携 MySQL 3307 与唤醒进程说明见 [交接文档.md](./交接文档.md)。
 - [需求文档 v0.5](./需求文档-v0.5.md) 是当前产品与技术基线；[开发TODO.md](./开发TODO.md) 是唯一执行清单，已勾选的任务均有验证证据。
 
 ## 第一版要做什么
@@ -50,7 +50,7 @@ MediaLattice 把视频、图片、音频、PDF、Word、Excel 和文本等文件
 
 ## 仓库结构（工程底座已落地，业务实现进行中）
 
-下面是当前约定结构；`BASE-01`～`BASE-03` 已创建根 `package.json`、共享配置、`.env.example`、`.gitignore` 与两端占位入口。其余业务源码、迁移、测试和脚本仍待实现（详见 [交接文档.md](./交接文档.md)）：
+下面是当前约定结构；`BASE-01`～`BASE-05` 已创建根 `package.json`、共享配置、`.env.example`、`.gitignore`、两端占位入口和服务端配置层/配置测试。其余业务源码、迁移和脚本仍待实现（详见 [交接文档.md](./交接文档.md)）：
 
 ```text
 MediaLattice/
