@@ -19,7 +19,7 @@
     "build:web": "npm --workspace web run build",
     "start": "npm --workspace server run start",
     "test": "npm --workspace server run test",
-    "test:e2e": "npm --workspace web run test:e2e",
+    "test:e2e": "npm run build && npm --workspace web run test:e2e",
     "db:migrate": "npm --workspace server run db:migrate",
     "reset:root-password": "npm --workspace server run reset:root-password",
     "typecheck": "npm --workspace server run typecheck && npm --workspace web run typecheck"
