@@ -1,6 +1,8 @@
 import { LoaderCircle, RefreshCw } from "lucide-react";
 import type { ReactNode } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
+import AdminPage from "../../pages/AdminPage";
+import ForbiddenPage from "../../pages/ForbiddenPage";
 import LoginPage from "../../pages/LoginPage";
 import LibraryPage from "../../pages/LibraryPage";
 import SetupPage from "../../pages/SetupPage";
@@ -87,6 +89,14 @@ function HomeRedirect() {
   return <Navigate to={HOME_PATHS[state.status]} replace />;
 }
 
+function RootGate({ children }: { children: ReactNode }) {
+  const { state } = useAuth();
+
+  if (state.status !== "authenticated") return null;
+  if (state.admin.role !== "root") return <ForbiddenPage />;
+  return <>{children}</>;
+}
+
 /**
  * 路由守卫只负责体验与导航；真正的权限仍由服务端每次请求重新校验会话。
  * 任何未知路径都按当前认证状态送回唯一允许的入口，未初始化时不会露出登录或资料库。
@@ -115,6 +125,16 @@ export function AuthRoutes() {
         element={
           <AuthGate allowed="authenticated">
             <LibraryPage />
+          </AuthGate>
+        }
+      />
+      <Route
+        path="/admin"
+        element={
+          <AuthGate allowed="authenticated">
+            <RootGate>
+              <AdminPage />
+            </RootGate>
           </AuthGate>
         }
       />

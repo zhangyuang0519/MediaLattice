@@ -6,7 +6,7 @@
 
 - **项目**：MediaLattice —— 从浏览器打开、由自己掌控的媒体与文档归档系统。把视频、图片、音频、PDF、Word、Excel、文本等文件集中上传，支持一级目录/标签/描述归档、在线只读预览、下载原文件、二次确认后永久删除，以及 root 与子管理员权限管理。
 - **当前阶段**：本地跑通、可完整演示的轻量第一版；云服务器公网部署是后续目标，本轮不实施。
-- **仓库现状（2026-12-28 持续更新）**：用户已授权按 TODO 逐步实现全部任务。**A/B/C 三个阶段与 BASE-02 已全部完成并验证，D 阶段已开始**：`BASE-01`～`BASE-10`、`BASE-GATE`、`BASE-02`、`DB-01`～`DB-15`、`DB-GATE`、`AUTH-01`～`AUTH-12`、`AUTH-GATE`、`ADM-01`、`ADM-02`、`ADM-03`、`ADM-04`、`ADM-05` 均已勾选。服务端使用 Node 24 + TypeScript strict + Express 5 + mysql2 + MySQL 8，现有 `server/tests/` 共 157 项通过；官方 Playwright 端到端测试 `tests/e2e/auth.spec.ts` 9 项通过（`npm run test:e2e` 先构建再执行，隔离 `medialattice_test` 与临时 `DATA_DIR`）；`npm run typecheck`、`npm run build` 通过。必需脚本 `dev`、`dev:server`、`dev:web`、`build`、`start`、`test`、`test:e2e`、`typecheck`、`db:migrate`、`reset:root-password` 均已验证。已落地能力：工程底座、配置、MySQL 连接池/迁移/事务、Express 骨架、静态托管、启动前检查、优雅退出；scrypt 密码、数据库会话/Cookie、认证/角色守卫、初始化状态、root 首次初始化、登录/失败限流、退出/当前用户、修改自己的密码、root 密码本机维护命令、全局写请求同源/Origin 校验、仅 root 的管理员只读列表接口（ADM-01）、添加子管理员接口（ADM-02，用户名/显示名规范化、禁止指定角色或额外字段、唯一约束冲突 409、创建后启用固定角色）、停用/启用与重置密码接口（ADM-03，仅 root 且只针对子管理员；停用立即撤销目标全部会话，启用不恢复旧会话；重置密码更新哈希并撤销目标全部会话，拒绝 role/passwordHash 等额外字段）、删除子管理员及数据衔接接口（ADM-04，仅 root 的 `DELETE /api/admins/:id`：事务内删除子管理员并由外键置空已完成文件 uploader_id、保留 uploader_name 快照，清理未完成上传/分块记录及会话；分块目录删除失败由启动孤儿清理兜底）、root 不可变保护回归测试（ADM-05，`server/tests/root-protection.test.ts` 5 项：root 不能被停用、重置或删除且旧会话保持，数据库约束和创建接口无法产生第二个 root，子管理员访问所有 `/api/admins*` 均 403 且无副作用）；前端 React/Vite/React Router 认证引导、三角色路由守卫、初始化/登录表单与资料库中文占位页。**下一步 `ADM-06` 管理员页面路由和导航**；ADM-06 及后续管理员写管理、资料库、上传等业务尚未实现，当前不是可完成业务操作的完整应用；不要将尚未验证的脚本当作可用。其余任务见 `开发TODO.md` 勾选状态与 `交接文档.md`。
+- **仓库现状（2026-12-28 持续更新）**：用户已授权按 TODO 逐步实现全部任务。**A/B/C 三个阶段与 BASE-02 已全部完成并验证，D 阶段已开始**：`BASE-01`～`BASE-10`、`BASE-GATE`、`BASE-02`、`DB-01`～`DB-15`、`DB-GATE`、`AUTH-01`～`AUTH-12`、`AUTH-GATE`、`ADM-01`、`ADM-02`、`ADM-03`、`ADM-04`、`ADM-05`、`ADM-06` 均已勾选。服务端使用 Node 24 + TypeScript strict + Express 5 + mysql2 + MySQL 8，现有 `server/tests/` 共 157 项通过；官方 Playwright 端到端测试 `tests/e2e/auth.spec.ts` 9 项与 `tests/e2e/admin-navigation.spec.ts` 2 项共 11 项通过（`npm run test:e2e` 先构建再执行，隔离 `medialattice_test` 与临时 `DATA_DIR`）；`npm run typecheck`、`npm run build` 通过。必需脚本 `dev`、`dev:server`、`dev:web`、`build`、`start`、`test`、`test:e2e`、`typecheck`、`db:migrate`、`reset:root-password` 均已验证。已落地能力：工程底座、配置、MySQL 连接池/迁移/事务、Express 骨架、静态托管、启动前检查、优雅退出；scrypt 密码、数据库会话/Cookie、认证/角色守卫、初始化状态、root 首次初始化、登录/失败限流、退出/当前用户、修改自己的密码、root 密码本机维护命令、全局写请求同源/Origin 校验、仅 root 的管理员只读列表接口（ADM-01）、添加子管理员接口（ADM-02，用户名/显示名规范化、禁止指定角色或额外字段、唯一约束冲突 409、创建后启用固定角色）、停用/启用与重置密码接口（ADM-03，仅 root 且只针对子管理员；停用立即撤销目标全部会话，启用不恢复旧会话；重置密码更新哈希并撤销目标全部会话，拒绝 role/passwordHash 等额外字段）、删除子管理员及数据衔接接口（ADM-04，仅 root 的 `DELETE /api/admins/:id`：事务内删除子管理员并由外键置空已完成文件 uploader_id、保留 uploader_name 快照，清理未完成上传/分块记录及会话；分块目录删除失败由启动孤儿清理兜底）、root 不可变保护回归测试（ADM-05，`server/tests/root-protection.test.ts` 5 项：root 不能被停用、重置或删除且旧会话保持，数据库约束和创建接口无法产生第二个 root，子管理员访问所有 `/api/admins*` 均 403 且无副作用）；前端 React/Vite/React Router 认证引导、三角色路由守卫、初始化/登录表单、资料库中文占位页、按角色显示的共享侧栏（仅 root 可见“管理员”入口）、root 专属 `/admin` 占位页与子管理员无权限页（ADM-06，子管理员直达不请求管理员数据，未登录跳登录）。**下一步 `ADM-07` 管理员页面**；管理员列表与账号操作、资料库、上传等其余业务尚未实现，当前不是可完成业务操作的完整应用；不要将尚未验证的脚本当作可用。其余任务见 `开发TODO.md` 勾选状态与 `交接文档.md`。
 - **是否开始写代码以用户最新指令为准**。当前用户已明确授权按 TODO 推进；仍须遵守一次一个小功能、先测试、记录验证证据、更新文档、手动提交并推送的流程。
 
 ## 2. 权威文档与优先级
@@ -139,27 +139,27 @@ server/                      # [目录已建] Express + TypeScript
     storage/                 # [部分已落地] directories.ts 安全创建 uploads/chunks、chunk-cleanup.ts 分块目录删除与启动孤儿清理；正式文件存储与分块待补
     utils/                   # [目录已建] 哈希、文件指纹、MIME、文件名与校验工具
   tests/                     # [部分已落地] 配置、数据库、应用骨架、静态托管、启动前检查、优雅退出、密码哈希、会话与 Cookie、同源/Origin 校验、认证与角色守卫、初始化状态、root 首次初始化、登录/失败限流、退出/当前用户、修改自己的密码、root 密码本机重置接口、管理员只读列表、添加子管理员、停用/启用与重置密码、删除子管理员及数据衔接、root 不可变保护共 157 项；其余协议测试待补；官方端到端测试在 `tests/e2e/`
-web/                         # [部分已落地：认证引导、初始化/登录表单与资料库占位页] React + Vite + TypeScript；index.html、vite.config.ts、package.json（含 @playwright/test@1.51.1）已创建
+web/                         # [部分已落地：认证引导、初始化/登录表单、按角色显示的共享侧栏与资料库/管理员占位页] React + Vite + TypeScript；index.html、vite.config.ts、package.json（含 @playwright/test@1.51.1）已创建
   src/                       # [部分已落地] 入口 main.tsx / App.tsx（BrowserRouter + AuthProvider + AuthRoutes）；业务功能待补
     api/                     # [部分已落地] client.ts（同源 fetch/统一错误/401 通知）、auth.ts（setup status/me/logout/initializeRoot/loginAdmin）
-    components/              # [目录已建] 跨功能复用的界面组件
+    components/              # [部分已落地] AppShell.tsx：认证后共享页头、按角色显示的侧栏、退出登录与 375px 响应式布局
     features/                # [目录已建] 按业务域组织的界面与交互
-      admins/                # [目录已建] 账号管理（仅 root）
-      auth/                  # [部分已落地] AuthProvider.tsx、AuthRoutes.tsx（启动引导/401 失效/三角色路由守卫）
+      admins/                # [目录已建] 账号管理（仅 root）；ADM-07 起在此实现管理员列表与账号操作
+      auth/                  # [部分已落地] AuthProvider.tsx、AuthRoutes.tsx（启动引导/401 失效/三角色路由守卫、root 专属 /admin RootGate）
       library/               # [目录已建] 资料库浏览、搜索、筛选与归档编辑
       preview/               # [目录已建] 各格式只读预览
       uploads/               # [目录已建] 上传队列、进度与断点续传
-    pages/                   # [部分已落地] SetupPage/LoginPage 真实初始化和登录表单、LibraryPage 中文占位页（含退出按钮）
-    styles/                  # [部分已落地] global.css：认证加载/错误页、资料库头部与 375px 响应式样式
+    pages/                   # [部分已落地] SetupPage/LoginPage 真实初始化和登录表单、LibraryPage 中文占位页（含共享 AppShell）、AdminPage root 侧栏入口占位页、ForbiddenPage 无权限页
+    styles/                  # [部分已落地] global.css：认证加载/错误页、资料库占位页、共享侧栏/管理员占位页/无权限页与 375px 响应式样式
   dist/                      # [构建时生成，不提交] 由 Express 托管（BASE-07）
-tests/e2e/                   # [已落地] 官方 Playwright 认证端到端测试：playwright.config.ts、auth-runtime.ts、auth.spec.ts（9 项）、package.json
+tests/e2e/                   # [已落地] 官方 Playwright 端到端测试：playwright.config.ts、auth-runtime.ts、auth.spec.ts（9 项）、admin-navigation.spec.ts（2 项）、package.json（共 11 项）
 data/uploads/                # [运行时生成，当前未创建，不提交] 正式文件（storage_key）
 data/chunks/<uploadId>/      # [运行时生成，当前未创建，不提交] 分块临时文件
 ```
 
 - `.gitkeep` 只用于让 Git 跟踪空目录；目录中写入真实文件后可以删除该占位文件。`data/` 与 `web/dist/` 不是本轮目录初始化创建的，也不得提交。
 - TODO 阶段与模块：A 工程底座、B 数据库、C 认证/会话、D 子管理员、E 归档接口、F 资料库页面、G 服务端上传、H 浏览器上传队列、I 预览、J 下载、K 删除、L 安全、M 运维清理、N 测试/文档。
-- 先做服务端上传协议与自动化测试（G），再做浏览器上传队列（H）；I/J/K 可并行。工程配置、配置层、MySQL 数据基础、Express HTTP 骨架、静态页面托管、统一开发入口、启动前目录/MySQL/迁移检查与优雅退出已落地；A/B/C 三个阶段与官方端到端认证 9 项已收口；D 阶段已开始，ADM-01 管理员只读列表接口、ADM-02 添加子管理员接口、ADM-03 停用/启用和重置密码接口、ADM-04 删除子管理员及数据衔接接口与 ADM-05 root 不可变保护回归测试已完成。下一步 ADM-06 管理员页面路由和导航及其他管理员写管理、资料库、上传等业务源码仍待实现；不能把占位页或 HTTP 骨架当作完整可运行工程。目录布局总览见 `README.md`。
+- 先做服务端上传协议与自动化测试（G），再做浏览器上传队列（H）；I/J/K 可并行。工程配置、配置层、MySQL 数据基础、Express HTTP 骨架、静态页面托管、统一开发入口、启动前目录/MySQL/迁移检查与优雅退出已落地；A/B/C 三个阶段与官方端到端 11 项（认证 9 + ADM-06 管理员导航 2）已收口；D 阶段进行中，ADM-01 管理员只读列表接口、ADM-02 添加子管理员接口、ADM-03 停用/启用和重置密码接口、ADM-04 删除子管理员及数据衔接接口、ADM-05 root 不可变保护回归测试与 ADM-06 管理员页面路由和导航已完成。下一步 ADM-07 管理员页面及其他管理员写管理、资料库、上传等业务源码仍待实现；不能把占位页或 HTTP 骨架当作完整可运行工程。目录布局总览见 `README.md`。
 
 ## 8. 工作方式与完成定义
 
