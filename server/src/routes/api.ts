@@ -1,6 +1,7 @@
 import { Router } from "express";
 import type { LoginRateLimiterOptions } from "../services/login-rate-limit.js";
 import type { SetupStore } from "../services/setup.js";
+import { createAdminsRouter } from "./admins.js";
 import { createAuthRouter } from "./auth.js";
 import { createSetupRouter, type SetupRouterOptions } from "./setup.js";
 
@@ -22,6 +23,9 @@ export function createApiRouter(store: SetupStore, options: ApiRouterOptions = {
       ...(options.now === undefined ? {} : { now: options.now }),
       ...(options.loginRateLimit === undefined ? {} : { loginRateLimit: options.loginRateLimit }),
     }),
+  );
+  router.use(
+    createAdminsRouter(store, options.now === undefined ? {} : { now: options.now }),
   );
   return router;
 }
