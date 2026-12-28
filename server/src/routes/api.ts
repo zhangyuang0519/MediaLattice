@@ -1,13 +1,18 @@
 import { Router } from "express";
 import type { LoginRateLimiterOptions } from "../services/login-rate-limit.js";
 import type { SetupStore } from "../services/setup.js";
-import { createAdminsRouter } from "./admins.js";
+import { removeChunkDirectories } from "../storage/chunk-cleanup.js";
+import { createAdminsRouter, type AdminChunkCleanup } from "./admins.js";
 import { createAuthRouter } from "./auth.js";
 import { createSetupRouter, type SetupRouterOptions } from "./setup.js";
 
 export interface ApiRouterOptions extends SetupRouterOptions {
   /** 仅用于测试或运维覆盖；默认 15 分钟窗口 / 最多 5 次失败。 */
   readonly loginRateLimit?: Omit<LoginRateLimiterOptions, "now">;
+  /** 正式运行传入 DATA_DIR，供删除子管理员后清理临时上传目录。 */
+  readonly dataDir?: string;
+  /** 测试可注入清理实现；未提供时由 dataDir 自动构造真实磁盘清理。 */
+  readonly chunkCleanup?: AdminChunkCleanup;
 }
 
 /**
@@ -16,6 +21,12 @@ export interface ApiRouterOptions extends SetupRouterOptions {
  */
 export function createApiRouter(store: SetupStore, options: ApiRouterOptions = {}): Router {
   const router = Router();
+  const dataDir = options.dataDir;
+  const chunkCleanup: AdminChunkCleanup | undefined =
+    options.chunkCleanup ??
+    (dataDir === undefined
+      ? undefined
+      : (uploadIds: readonly string[]) => removeChunkDirectories(dataDir, uploadIds));
   router.use(createSetupRouter(store, options));
   router.use(
     createAuthRouter(store, {
@@ -25,7 +36,10 @@ export function createApiRouter(store: SetupStore, options: ApiRouterOptions = {
     }),
   );
   router.use(
-    createAdminsRouter(store, options.now === undefined ? {} : { now: options.now }),
+    createAdminsRouter(store, {
+      ...(options.now === undefined ? {} : { now: options.now }),
+      ...(chunkCleanup === undefined ? {} : { chunkCleanup }),
+    }),
   );
   return router;
 }

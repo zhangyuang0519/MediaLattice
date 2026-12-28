@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { createAuthGuards } from "../middleware/auth.js";
 import { AppError } from "../middleware/errors.js";
+import { deleteSubadmin } from "../services/admin-delete.js";
 import {
   AdminNotFoundError,
   resetSubadminPassword,
@@ -17,6 +18,7 @@ import { listAdmins, type AdminListStore } from "../services/admin-list.js";
 import { LOGIN_USERNAME_MAX_CHARACTERS } from "../services/login.js";
 import { PasswordPolicyError, validatePasswordPolicy } from "../services/password.js";
 import { ADMIN_DISPLAY_NAME_MAX_CHARACTERS } from "../services/setup.js";
+import type { ChunkCleanupResult } from "../storage/chunk-cleanup.js";
 
 export const USERNAME_REQUIRED_CODE = "USERNAME_REQUIRED";
 export const USERNAME_TOO_LONG_CODE = "USERNAME_TOO_LONG";
@@ -33,9 +35,15 @@ export const INVALID_ACTIVE_STATE_CODE = "INVALID_ACTIVE_STATE";
 export const PASSWORD_MISMATCH_CODE = "PASSWORD_MISMATCH";
 export const PASSWORD_MISMATCH_MESSAGE = "两次输入的新密码不一致";
 
+/** 由装配层注入的磁盘清理函数；数据库删除提交后调用，失败不撤销账号删除。 */
+export type AdminChunkCleanup = (
+  uploadIds: readonly string[],
+) => Promise<ChunkCleanupResult>;
+
 export interface AdminsRouterOptions {
   /** 可注入 UTC 时钟，默认系统当前时间。 */
   readonly now?: () => Date;
+  readonly chunkCleanup?: AdminChunkCleanup;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -147,6 +155,7 @@ export function createAdminsRouter(
 ): Router {
   const router = Router();
   const now = options.now ?? (() => new Date());
+  const chunkCleanup = options.chunkCleanup;
   const { requireRoot } = createAuthGuards({
     store,
     now,
@@ -214,6 +223,38 @@ export function createAdminsRouter(
       }
       if (error instanceof RootAdminProtectedError) {
         next(new AppError(403, ROOT_ADMIN_PROTECTED_CODE, "不能修改 root 管理员"));
+        return;
+      }
+      next(error);
+    }
+  });
+
+  router.delete("/admins/:id", requireRoot, async (req, res, next) => {
+    try {
+      const adminId = parseAdminId(req.params.id);
+      const result = await deleteSubadmin(store, adminId);
+      if (chunkCleanup) {
+        try {
+          const cleanup = await chunkCleanup(result.uploadIds);
+          if (cleanup.failed.length > 0) {
+            process.stderr.write(
+              `管理员已删除，但仍有 ${cleanup.failed.length} 个上传分块目录待下次启动清理。\n`,
+            );
+          }
+        } catch {
+          process.stderr.write(
+            "管理员已删除，但上传分块目录清理失败，将留待下次启动重试。\n",
+          );
+        }
+      }
+      res.status(204).end();
+    } catch (error) {
+      if (error instanceof AdminNotFoundError) {
+        next(new AppError(404, ADMIN_NOT_FOUND_CODE, "管理员不存在"));
+        return;
+      }
+      if (error instanceof RootAdminProtectedError) {
+        next(new AppError(403, ROOT_ADMIN_PROTECTED_CODE, "不能删除 root 管理员"));
         return;
       }
       next(error);

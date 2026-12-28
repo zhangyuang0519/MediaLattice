@@ -10,6 +10,7 @@ import {
   describeDataDirectoryError,
   prepareDataDirectories,
 } from "./storage/directories.js";
+import { cleanupOrphanChunkDirectories } from "./storage/chunk-cleanup.js";
 
 export type StartupStage = "directories" | "database" | "migrations" | "listen";
 
@@ -34,6 +35,7 @@ export interface StartApplicationOptions {
   prepareDataDirectories?: (dataDir: string) => Promise<void>;
   createPool?: (db: DatabaseConfig) => Pool;
   verifyMigrations?: (pool: Pool) => Promise<unknown>;
+  cleanupOrphanChunks?: (pool: Pool, dataDir: string) => Promise<unknown>;
   startHttpServer?: (config: AppConfig, pool: Pool) => Promise<Server>;
 }
 
@@ -76,6 +78,8 @@ export async function startApplication(
   const prepare = options.prepareDataDirectories ?? prepareDataDirectories;
   const createPool = options.createPool ?? createDatabasePool;
   const verifyMigrations = options.verifyMigrations ?? assertMigrationsCurrent;
+  const cleanupOrphanChunks =
+    options.cleanupOrphanChunks ?? cleanupOrphanChunkDirectories;
   const listen = options.startHttpServer ?? startHttpServer;
 
   try {
@@ -88,6 +92,12 @@ export async function startApplication(
   }
 
   const pool = await openDatabase(config, createPool, verifyMigrations);
+
+  try {
+    await cleanupOrphanChunks(pool, config.dataDir);
+  } catch {
+    process.stderr.write("启动时分块孤儿目录清理失败，将留待下次启动重试。\n");
+  }
 
   try {
     const server = await listen(config, pool);
