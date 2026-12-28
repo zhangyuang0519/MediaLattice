@@ -2,6 +2,13 @@ import { Router } from "express";
 import { createAuthGuards } from "../middleware/auth.js";
 import { AppError } from "../middleware/errors.js";
 import {
+  AdminNotFoundError,
+  resetSubadminPassword,
+  RootAdminProtectedError,
+  setSubadminActive,
+  type AdminMutationStore,
+} from "../services/admin-management.js";
+import {
   AdminUsernameTakenError,
   createSubadmin,
   type CreateSubadminInput,
@@ -19,6 +26,12 @@ export const UNSUPPORTED_ADMIN_FIELD_CODE = "UNSUPPORTED_ADMIN_FIELD";
 export const ROLE_NOT_ALLOWED_CODE = "ROLE_NOT_ALLOWED";
 export const USERNAME_TAKEN_CODE = "USERNAME_TAKEN";
 export const USERNAME_TAKEN_MESSAGE = "用户名已存在";
+export const INVALID_ADMIN_ID_CODE = "INVALID_ADMIN_ID";
+export const ADMIN_NOT_FOUND_CODE = "ADMIN_NOT_FOUND";
+export const ROOT_ADMIN_PROTECTED_CODE = "ROOT_ADMIN_PROTECTED";
+export const INVALID_ACTIVE_STATE_CODE = "INVALID_ACTIVE_STATE";
+export const PASSWORD_MISMATCH_CODE = "PASSWORD_MISMATCH";
+export const PASSWORD_MISMATCH_MESSAGE = "两次输入的新密码不一致";
 
 export interface AdminsRouterOptions {
   /** 可注入 UTC 时钟，默认系统当前时间。 */
@@ -27,6 +40,55 @@ export interface AdminsRouterOptions {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function rejectUnsupportedOrRoleFields(body: Record<string, unknown>, allowedFields: Set<string>): void {
+  if (Object.hasOwn(body, "role")) {
+    throw new AppError(400, ROLE_NOT_ALLOWED_CODE, "不能指定管理员角色");
+  }
+  if (Object.keys(body).some((key) => !allowedFields.has(key))) {
+    throw new AppError(400, UNSUPPORTED_ADMIN_FIELD_CODE, "请求包含不支持的字段");
+  }
+}
+
+/** 只接受规范的正整数十进制 ID，拒绝前导零、符号、小数、指数和越界值。 */
+function parseAdminId(value: unknown): number {
+  if (typeof value !== "string" || !/^[1-9]\d*$/.test(value)) {
+    throw new AppError(400, INVALID_ADMIN_ID_CODE, "管理员 ID 无效");
+  }
+  const adminId = Number(value);
+  if (!Number.isSafeInteger(adminId) || adminId <= 0) {
+    throw new AppError(400, INVALID_ADMIN_ID_CODE, "管理员 ID 无效");
+  }
+  return adminId;
+}
+
+function parseAdminStatusInput(body: unknown): boolean {
+  if (!isRecord(body)) {
+    throw new AppError(400, "INVALID_BODY", "请求体必须是 JSON 对象");
+  }
+  rejectUnsupportedOrRoleFields(body, new Set(["isActive"]));
+  if (typeof body.isActive !== "boolean") {
+    throw new AppError(400, INVALID_ACTIVE_STATE_CODE, "启用状态必须是布尔值");
+  }
+  return body.isActive;
+}
+
+/** 重置密码的输入校验在哈希与写库前完成；新密码沿用 AUTH-01 策略，不 trim 密码。 */
+function parsePasswordResetInput(body: unknown): string {
+  if (!isRecord(body)) {
+    throw new AppError(400, "INVALID_BODY", "请求体必须是 JSON 对象");
+  }
+  rejectUnsupportedOrRoleFields(body, new Set(["newPassword", "confirmPassword"]));
+  const { newPassword, confirmPassword } = body;
+  if (typeof newPassword !== "string") {
+    throw new AppError(400, "PASSWORD_REQUIRED", "请输入新密码");
+  }
+  validatePasswordPolicy(newPassword);
+  if (typeof confirmPassword !== "string" || confirmPassword !== newPassword) {
+    throw new AppError(400, PASSWORD_MISMATCH_CODE, PASSWORD_MISMATCH_MESSAGE);
+  }
+  return newPassword;
 }
 
 function parseCreateAdminInput(body: unknown): CreateSubadminInput {
@@ -79,7 +141,10 @@ function parseCreateAdminInput(body: unknown): CreateSubadminInput {
  * 管理员管理接口。全局 `/api/admins` 前缀门禁已经要求 root；这里再挂 root 守卫，
  * 使路由即使单独挂载也不会放宽权限。停用、删除或降权的账号会在下一次请求立即失去权限。
  */
-export function createAdminsRouter(store: AdminListStore, options: AdminsRouterOptions = {}): Router {
+export function createAdminsRouter(
+  store: AdminListStore & AdminMutationStore,
+  options: AdminsRouterOptions = {},
+): Router {
   const router = Router();
   const now = options.now ?? (() => new Date());
   const { requireRoot } = createAuthGuards({
@@ -107,6 +172,48 @@ export function createAdminsRouter(store: AdminListStore, options: AdminsRouterO
       }
       if (error instanceof AdminUsernameTakenError) {
         next(new AppError(409, USERNAME_TAKEN_CODE, USERNAME_TAKEN_MESSAGE));
+        return;
+      }
+      next(error);
+    }
+  });
+
+  router.patch("/admins/:id/status", requireRoot, async (req, res, next) => {
+    try {
+      const adminId = parseAdminId(req.params.id);
+      const isActive = parseAdminStatusInput(req.body);
+      const result = await setSubadminActive(store, adminId, isActive);
+      res.json({ admin: result.admin, revokedSessions: result.revokedSessions });
+    } catch (error) {
+      if (error instanceof AdminNotFoundError) {
+        next(new AppError(404, ADMIN_NOT_FOUND_CODE, "管理员不存在"));
+        return;
+      }
+      if (error instanceof RootAdminProtectedError) {
+        next(new AppError(403, ROOT_ADMIN_PROTECTED_CODE, "不能修改 root 管理员"));
+        return;
+      }
+      next(error);
+    }
+  });
+
+  router.post("/admins/:id/reset-password", requireRoot, async (req, res, next) => {
+    try {
+      const adminId = parseAdminId(req.params.id);
+      const newPassword = parsePasswordResetInput(req.body);
+      await resetSubadminPassword(store, adminId, newPassword);
+      res.status(204).end();
+    } catch (error) {
+      if (error instanceof PasswordPolicyError) {
+        next(new AppError(400, error.code, error.message));
+        return;
+      }
+      if (error instanceof AdminNotFoundError) {
+        next(new AppError(404, ADMIN_NOT_FOUND_CODE, "管理员不存在"));
+        return;
+      }
+      if (error instanceof RootAdminProtectedError) {
+        next(new AppError(403, ROOT_ADMIN_PROTECTED_CODE, "不能修改 root 管理员"));
         return;
       }
       next(error);
