@@ -6,6 +6,15 @@ MediaLattice 把视频、图片、音频、PDF、Word、Excel 和文本等文件
 
 ## 当前状态
 
+### 极简可用版（2026-12-28 已交付）
+
+- **用户当前要的“能用就行”闭环已跑通**：root 或子管理员登录后，可一次选择一个或多个文件直接上传并在资料库看到列表；文本、图片、PDF、DOCX、XLSX/XLS/CSV、音视频、Markdown/JSON 等按浏览器能力或对应库只读预览；不支持的格式和无法解码的文本会明确提示；每个文件可一键下载原始字节；删除需要中文二次确认并永久清除数据库记录和磁盘文件。界面全中文，375px 窄屏可查看列表和预览，不横向溢出。
+- **这是极简交付，不是需求 v0.5 的完整验收**：当前为直接整文件上传（受 `MAX_UPLOAD_BYTES` 限制），没有做分块、断点续传、暂停继续、目录标签、管理员页面操作等完整 TODO 内容；上传、预览、下载、删除均需已登录会话，沿用现有 root/子管理员认证。完整 TODO 的任务勾选保持原样，本次不宣称完成完整待办。
+- **本机演示**：在项目根目录执行 `npm run build` 后 `npm start`，浏览器打开 `http://127.0.0.1:8787/`。首次使用会进入 root 初始化；已有 root 账号则直接登录。当前本机 8787 上的服务已运行新版本。
+- **验证结果**：`npm run typecheck`、`npm run build` 通过；`npm test` 157 项通过；`npm run test:e2e` 对应的官方 Playwright 套件全量 **15 项通过**，其中新增 `tests/e2e/files.spec.ts` 4 项，真实验证文本/图片/Excel/Word/PDF 预览、未知格式提示、原文下载、删除二次确认与磁盘/地址失效、登录保护与 Range、375px 窄屏无横向溢出。
+
+### 完整 TODO 的实施阶段记录（极简交付前，作为历史）
+
 - **2026-12-28：本地开发与演示所需的工程底座、B 阶段与 C 阶段已打通，D 阶段进行中。** 已完成 `BASE-01`～`BASE-10`、`BASE-GATE`，B 阶段 `DB-01`～`DB-15` 与 `DB-GATE`，C 阶段 `AUTH-01`～`AUTH-12` 与 `AUTH-GATE`，以及 D 阶段 `ADM-01` 管理员列表接口、`ADM-02` 添加子管理员接口、`ADM-03` 停用/启用和重置密码接口、`ADM-04` 删除子管理员及数据衔接接口与 `ADM-05` root 不可变保护回归测试、`ADM-06` 管理员页面路由和导航。服务端配置、数据库、应用骨架、静态托管、启动前检查、优雅退出、密码、会话、SEC-01 同源校验、AUTH-03 认证/角色守卫、AUTH-04 初始化状态、AUTH-05 root 首次初始化、AUTH-06 登录/失败限流、AUTH-07 退出/当前用户、AUTH-08 修改自己的密码、AUTH-09 root 密码本机维护命令、ADM-01 管理员列表接口、ADM-02 添加子管理员接口、ADM-03 停用/启用和重置密码接口、ADM-04 删除子管理员及数据衔接接口与 ADM-05 root 不可变保护测试共 **157 项通过**（ADM-01 为 4 项、ADM-02 为 6 项、ADM-03 为 7 项、ADM-04 为 6 项、ADM-05 为 5 项）；官方 Playwright 端到端测试 **11 项通过**（`tests/e2e/auth.spec.ts` 9 项覆盖空库真实浏览器门禁、并发初始化、限流、刷新与服务重启后会话保持、旧会话撤销和 root 本机重置；`tests/e2e/admin-navigation.spec.ts` 2 项覆盖 ADM-06 角色侧栏与 `/admin` 访问边界）；`npm run typecheck`、`npm run build`、`npm run test:e2e` 通过。服务在监听前会校验 `DATA_DIR/uploads` 与 `chunks`、MySQL 连接和迁移完整性；任一步失败都会中文报错并非零退出，不回退 SQLite/内存，失败时不占用端口。收到 SIGINT/SIGTERM 时会停止接收新请求、释放在途请求、停止会话过期清理等后台任务并关闭数据库连接池。`npm run db:migrate` 已对真实开发库应用初始迁移并验证重复执行跳过；迁移建立 8 张业务表、`schema_migrations`、约束与索引。已从无 `.env`、无 `node_modules` 的干净副本按 README 执行 `npm ci` 与 `npm run build`；缺失/错误数据库密码、错误数据库名、MySQL 停止或不可达都会在监听前中文报错并以退出码 1 退出。真实 MySQL 重启后的冷认证问题已修复：本机回环非 TLS 连接支持 `caching_sha2_password` 公钥获取，远程仍需 `DB_SSL=true`。C 阶段已完成：AUTH-01 密码哈希与策略（scrypt 独立随机盐、自描述格式、异步校验）与 AUTH-02 数据库会话（令牌只存 SHA-256 摘要、HttpOnly/SameSite=Lax Cookie、7 天绝对过期、节流更新 `last_seen_at`、每小时清理）与 AUTH-03 认证中间件/默认 API 门禁/角色守卫（每次请求重新校验 Cookie 会话与管理员启用状态；未登录统一 401，子管理员访问 `/api/admins` 返回 403，公开白名单仅 `/api/setup/status`、`/api/setup/init`、`/api/auth/login`）与 AUTH-04 初始化状态接口（公开只读 `GET /api/setup/status`，仅返回 `{initialized}`，空库为 false）与 AUTH-05 root 首次初始化（公开 `POST /api/setup/init`：在事务中创建唯一 root 与首个会话，并发只成功一次，会话失败则回滚，重复 409）与 AUTH-06 密码登录（公开 `POST /api/auth/login`：未知用户/错密码/停用账号统一 401，按 IP+用户名在 15 分钟内 5 次失败后 429 并给 `Retry-After`，成功后更新 `last_login_at` 并设置数据库会话 Cookie）与 AUTH-07 退出和当前用户接口（需登录的 `GET /api/auth/me` 只返回最小管理员字段；`POST /api/auth/logout` 删除当前会话并清 Cookie，旧 Cookie 立即 401）与 AUTH-08 修改自己的密码（需登录的 `PATCH /api/auth/password` 校验当前密码与新密码策略，事务内复核后更新 scrypt 哈希并撤销该账号全部会话，成功 204 清 Cookie；并发改密只有一个成功；旧密码、旧会话与旧 Cookie 立即失效）与 AUTH-09 root 密码本机维护命令（`npm run reset:root-password` 仅服务器本机交互/管道输入，二次确认新密码，事务中更新 root 哈希并撤销 root 全部会话；不提供 HTTP 后门）与 AUTH-10 前端认证引导（`web/src/api/client.ts` 统一同源 fetch/错误与任意 401 清状态；`AuthProvider` 串行读取 setup status→`/api/auth/me`，加载完成前不挂受保护内容；`AuthRoutes` 未初始化→`/setup`、已初始化未登录→`/login`、已登录→`/library`，刷新保持、退出与任意 401 回登录；占位资料库显示当前管理员/角色与退出按钮；真实 Playwright 浏览器冒烟 11 项通过且 375px 无横向溢出）与 AUTH-11 初始化和登录界面（`SetupPage`/`LoginPage` 为真实非受控表单，密码/确认密码/可选显示名与用户名/密码，客户端与服务端中文校验、加载中禁用、失败不回填密码，成功后自动进入资料库；`initializeRoot`/`loginAdmin` 接入同源 API 与响应校验；真实 Playwright 浏览器冒烟 14 项通过且 375px 无横向溢出）与 AUTH-12 官方 Playwright 认证测试（`tests/e2e/playwright.config.ts`、`auth-runtime.ts`、`auth.spec.ts`；`npm run test:e2e` 先构建前后端，再使用独立 `medialattice_test` 数据库与临时 `DATA_DIR` 运行 9 项真实浏览器/HTTP 流程；`BASE-02` 的统一脚本随此全部验收）与 D 阶段 ADM-01 管理员列表接口（仅 root 的 `GET /api/admins`：root 在前、其余按 id 升序，返回固定安全字段，最近登录可为空，不返回密码哈希或令牌）与 ADM-02 添加子管理员接口（仅 root 的 `POST /api/admins`：校验用户名、显示名称与初始密码，固定创建启用状态的 subadmin，重名（含大小写碰撞）返回 409，拒绝 role 与额外字段，不返回敏感字段）与 ADM-03 停用/启用和重置密码接口（仅 root 的 `PATCH /api/admins/:id/status` 停用或启用子管理员并撤销其全部会话、`POST /api/admins/:id/reset-password` 重置子管理员密码并撤销旧会话，严格校验字段与目标）与 ADM-04 删除子管理员及数据衔接接口（仅 root 的 `DELETE /api/admins/:id` 在事务中删除子管理员，保留已完成文件与目录及上传人显示名快照并置空 uploader_id，级联清理会话/上传记录并清理分块目录；磁盘清理失败留待启动孤儿清理兜底）与 ADM-05 root 不可变保护回归测试（`server/tests/root-protection.test.ts` 5 项：root 不能被停用、重置或删除且旧会话保持可用，数据库约束与创建接口无法产生第二个 root，子管理员访问所有 `/api/admins*` 均 403 且无副作用）与 ADM-06 管理员页面路由和导航（`web/src/components/AppShell.tsx` 的共享侧栏只对 root 显示“管理员”；`/admin` root 专属占位页；子管理员直达只显示无权限页且不请求管理员数据，未登录会去登录页；`tests/e2e/admin-navigation.spec.ts` 2 项通过）均已完成；另已提前落地 SEC-01 全局写请求同源/Origin 校验（所有写请求在 Cookie/JSON 解析前校验，缺失或跨站 403 且不开放宽松 CORS；Vite 代理保留 Host，开发与生产都通过冒烟）。这些模块已接入 API 门禁，目前业务路由有公开只读 `GET /api/setup/status`、公开 `POST /api/setup/init`、公开 `POST /api/auth/login`，需登录的 `GET /api/auth/me`、`POST /api/auth/logout` 与 `PATCH /api/auth/password`，以及仅 root 的 `GET /api/admins` 管理员列表、`POST /api/admins` 添加子管理员、`PATCH /api/admins/:id/status` 停用/启用、`POST /api/admins/:id/reset-password` 重置密码与 `DELETE /api/admins/:id` 删除子管理员接口；管理员前端列表与账号操作及上传等其余接口尚未实现（ADM-06 已提供 root 专属 `/admin` 导航占位页、按角色显示的侧栏与子管理员无权限页）。具体见 [交接文档.md](./交接文档.md)。
 - 两种运行模式已做真实进程冒烟：`npm run dev` 同开 `127.0.0.1:8787` API 与 `127.0.0.1:5173` Vite，Vite 入口页面与经代理的受保护 `/api` 未登录 401 JSON 正常，任一子进程失败时另一个会随之停止；构建后 `npm start` 只开一个 `node dist/server.js` 进程监听 `127.0.0.1:8787`，页面、哈希资源、深链均正常，`/api` 未认证请求按默认门禁返回 401、公开初始化状态接口返回 200 JSON；同源空 `POST /api/setup/init` 会到达路由并返回 400 校验错误，同源空 `POST /api/auth/login` 返回 400 `INVALID_LOGIN_INPUT`、未知用户返回 401 `INVALID_CREDENTIALS`；缺失或跨站 Origin 的写请求仍先 403。同源/Origin 冒烟也通过：经 Vite 代理与生产单服务的同源写请求可到达认证门禁，缺失或跨站 Origin 均先 403 且无 CORS 允许头。两者都会先执行启动前检查；后端优雅退出已接入，业务路由目前有初始化状态、root 首次初始化、登录、当前用户、退出、修改自己的密码、仅 root 的管理员只读列表接口、添加子管理员接口、停用/启用接口、重置密码接口与删除子管理员接口；前端已有认证引导、三角色路由守卫、初始化/登录表单、按角色显示的共享侧栏（仅 root 可见“管理员”）与 root 专属 `/admin` 占位页（ADM-06），资料库仍为中文占位页（资料库业务尚未实现）；管理员前端列表与账号操作、上传等其余业务功能尚未实现，仓库目前**还不是可运行的完整应用**。
 - 根 `package.json` 已声明并验证全部目标脚本：`npm install`、`npm run dev`、`npm run build`、`npm start`、`npm test`（服务端 157 项）、`npm run test:e2e`（先构建，再执行官方 Playwright 11 项端到端测试：认证 9 项 + ADM-06 管理员导航 2 项）、`npm run typecheck`、`npm run db:migrate`、`npm run reset:root-password`。`@playwright/test@1.51.1` 作为 `web` devDependency 已接入 `tests/e2e/`；`BASE-02` 与 `BASE-GATE` 均已勾选。本机便携 MySQL 3307 与唤醒进程说明见 [交接文档.md](./交接文档.md)。
@@ -50,7 +59,7 @@ MediaLattice 把视频、图片、音频、PDF、Word、Excel 和文本等文件
 
 ## 仓库结构（工程底座已落地，业务实现进行中）
 
-下面是当前约定结构；已落地工程配置、统一开发入口、服务端配置层、Express 5 HTTP 骨架（统一错误、基础安全头、请求日志、监听入口）、启动前检查（目录、MySQL 与迁移）、优雅退出、生产静态托管与 SPA 回退、Vite/React 入口、前端认证引导、初始化/登录表单与资料库占位页及代理配置、数据库连接池/迁移器/事务/错误映射、初始迁移 SQL 与对应测试。认证接口、前端认证表单和官方 Playwright 端到端认证测试已完成到 AUTH-12/AUTH-GATE；D 阶段 ADM-01 管理员只读列表接口与 ADM-02 添加子管理员接口已完成；剩余 D 阶段停用/启用、重置密码、删除等管理员写管理、资料库、上传等业务源码待实现（详见 [交接文档.md](./交接文档.md)）：
+下面是工程和历史阶段的目录示意，含极简版前的注释，可能与当前实现不完全一致；当前实际新增文件与验证状态以顶部“极简可用版”及 [交接文档.md](./交接文档.md) 第 0 节为准。极简版新增了 `server/src/routes/files.ts`、`server/src/services/files.ts`、`server/src/services/file-classification.ts`、`web/src/api/files.ts`、`web/src/features/preview/FilePreview.tsx` 与 `tests/e2e/files.spec.ts`；管理员前端操作页仍未实现。
 
 ```text
 MediaLattice/
@@ -139,7 +148,7 @@ MediaLattice/
 
 ## 本地安装与启动（当前可演示范围）
 
-当前阶段前端已有认证引导、初始化/登录表单、按角色显示的共享侧栏与 root 专属 `/admin` 占位页（ADM-06），资料库仍是中文占位页；服务端已有认证与管理员管理 API，资料库等业务功能仍在逐步实现。从一份干净源码在 Windows PowerShell 下启动的步骤如下；Linux/macOS 使用相对应的 shell 命令即可。
+当前前端已有认证引导、初始化/登录表单、按角色显示的共享侧栏、root 专属 `/admin` 占位页和可用的资料库；资料库支持直接上传、列表、预览、下载和永久删除。管理员账号的操作页面仍沿用占位页。从一份干净源码在 Windows PowerShell 下启动的步骤如下；Linux/macOS 使用相对应的 shell 命令即可。
 
 ### 1. 准备环境
 
@@ -191,9 +200,11 @@ npm run build
 npm start
 ```
 
-浏览器打开 `http://127.0.0.1:8787/`；这是单进程生产形态，由 Express 同时托管构建后的页面与 API。两种模式都只监听本机回环地址；当前可完成 root 首次初始化、登录与退出并进入中文资料库占位页，后续资料库功能会直接替换它。数据库未启动、账号密码错误或迁移不完整时，服务会在监听前给出中文错误并以非零状态退出。
+浏览器打开 `http://127.0.0.1:8787/`；这是单进程生产形态，由 Express 同时托管构建后的页面与 API。两种模式都只监听本机回环地址；当前可完成 root 首次初始化、登录与退出，并在资料库直接上传文件、查看列表和预览、下载原文件、二次确认后永久删除。数据库未启动、账号密码错误或迁移不完整时，服务会在监听前给出中文错误并以非零状态退出。
 
-## 脚本与运行方式（基础脚本部分可用，业务仍在实现中）
+## 脚本与运行方式
+
+> 下面这一条“截至 2026-12-28”的完整 TODO 原始状态是极简交付前的历史记录；其中“资料库仍为占位页”等旧描述已过时，以顶部极简可用版和 [交接文档](./交接文档.md) 为准。已验证的脚本和 15 项端到端结果见顶部。
 
 截至 2026-12-28，已验证 `npm install`、`npm run dev`、`npm run build`、`npm start`、`npm test`（服务端 157 项）、`npm run test:e2e`（官方 Playwright 11 项：认证 9 + ADM-06 管理员导航 2，先构建再执行）、`npm run typecheck`、`npm run db:migrate`、`npm run reset:root-password`；`BASE-02` 与 `BASE-GATE` 均已勾选。启动前目录/MySQL/迁移检查、优雅退出与全局同源/Origin 校验已接入；当前运行可完成初始化、登录与退出，显示初始化/登录表单、资料库中文占位页和按角色显示的共享侧栏（仅 root 有“管理员”入口，`/admin` 为占位页，子管理员直达只显示无权限页），并暴露 API 骨架（公开可访问 `GET /api/setup/status`、`POST /api/setup/init` 与 `POST /api/auth/login`；需登录的 `GET /api/auth/me`、`POST /api/auth/logout` 与 `PATCH /api/auth/password`，以及仅 root 的 `GET /api/admins` 管理员列表、`POST /api/admins` 添加子管理员、`PATCH /api/admins/:id/status` 停用/启用、`POST /api/admins/:id/reset-password` 重置密码与 `DELETE /api/admins/:id` 删除子管理员接口），数据库或迁移有问题时会明确启动失败：
 

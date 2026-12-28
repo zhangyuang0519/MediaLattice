@@ -4,6 +4,7 @@ import type { SetupStore } from "../services/setup.js";
 import { removeChunkDirectories } from "../storage/chunk-cleanup.js";
 import { createAdminsRouter, type AdminChunkCleanup } from "./admins.js";
 import { createAuthRouter } from "./auth.js";
+import { createFilesRouter } from "./files.js";
 import { createSetupRouter, type SetupRouterOptions } from "./setup.js";
 
 export interface ApiRouterOptions extends SetupRouterOptions {
@@ -11,6 +12,8 @@ export interface ApiRouterOptions extends SetupRouterOptions {
   readonly loginRateLimit?: Omit<LoginRateLimiterOptions, "now">;
   /** 正式运行传入 DATA_DIR，供删除子管理员后清理临时上传目录。 */
   readonly dataDir?: string;
+  /** 资料库直传的单文件上限；正式装配与 DATA_DIR 一起传入。 */
+  readonly maxUploadBytes?: number;
   /** 测试可注入清理实现；未提供时由 dataDir 自动构造真实磁盘清理。 */
   readonly chunkCleanup?: AdminChunkCleanup;
 }
@@ -41,5 +44,14 @@ export function createApiRouter(store: SetupStore, options: ApiRouterOptions = {
       ...(chunkCleanup === undefined ? {} : { chunkCleanup }),
     }),
   );
+  if (dataDir !== undefined && options.maxUploadBytes !== undefined) {
+    router.use(
+      createFilesRouter(store, {
+        dataDir,
+        maxUploadBytes: options.maxUploadBytes,
+        ...(options.now === undefined ? {} : { now: options.now }),
+      }),
+    );
+  }
   return router;
 }

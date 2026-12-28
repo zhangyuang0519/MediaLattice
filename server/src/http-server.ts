@@ -36,6 +36,7 @@ export async function startHttpServer(config: AppConfig, pool: Pool): Promise<Se
     apiRouter: createApiRouter(pool, {
       cookieSecure: config.cookieSecure,
       dataDir: config.dataDir,
+      maxUploadBytes: config.maxUploadBytes,
     }),
     apiAccessGate: createApiAccessGate({ store: pool }),
   });

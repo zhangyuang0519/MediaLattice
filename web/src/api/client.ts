@@ -80,7 +80,7 @@ function readErrorPayload(payload: unknown): ApiErrorPayload {
 
 export interface ApiRequestOptions {
   method?: string;
-  /** 提供时作为 JSON 请求体发送；GET/HEAD 不应传 body。 */
+  /** 普通对象按 JSON 发送；FormData 原样用于 multipart 上传。GET/HEAD 不应传 body。 */
   body?: unknown;
   signal?: AbortSignal;
 }
@@ -98,10 +98,15 @@ export async function apiRequest<T>(
   }
 
   const headers: Record<string, string> = { Accept: "application/json" };
-  let body: string | undefined;
+  let body: string | FormData | undefined;
   if (options.body !== undefined) {
-    headers["Content-Type"] = "application/json";
-    body = JSON.stringify(options.body);
+    if (options.body instanceof FormData) {
+      // 让浏览器自动带上带 boundary 的 multipart Content-Type。
+      body = options.body;
+    } else {
+      headers["Content-Type"] = "application/json";
+      body = JSON.stringify(options.body);
+    }
   }
 
   let response: Response;
@@ -140,6 +145,37 @@ export async function apiRequest<T>(
   if (response.status === 204) return undefined as T;
   if (!isRecord(payload)) invalidResponse();
   return payload as T;
+}
+
+/** 请求非 JSON 原始响应（预览、下载）。仍走同源 Cookie、统一错误体与 401 广播。 */
+export async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  if (typeof path !== "string" || !path.startsWith("/api/")) {
+    throw new TypeError("API 路径必须是以 /api/ 开头的同源相对路径");
+  }
+  let response: Response;
+  try {
+    response = await fetch(path, {
+      ...init,
+      credentials: "same-origin",
+      headers: { Accept: "*/*", ...(init.headers ?? {}) },
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
+    throw new ApiError(0, NETWORK_ERROR_CODE, NETWORK_ERROR_MESSAGE);
+  }
+  if (response.status === 401) notifyUnauthorized();
+  if (!response.ok) {
+    let payload: unknown;
+    try {
+      const text = await response.text();
+      payload = text.length > 0 ? (JSON.parse(text) as unknown) : undefined;
+    } catch {
+      payload = undefined;
+    }
+    const error = readErrorPayload(payload);
+    throw new ApiError(response.status, error.code, error.message, error.details);
+  }
+  return response;
 }
 
 export { invalidResponse as throwInvalidResponse };
